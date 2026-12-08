@@ -40,29 +40,21 @@ Nothing else. No repository secret is used, and no third-party credential exists
 | Setting | Value |
 | --- | --- |
 | Default branch | `main` |
-| Pages → Source | **GitHub Actions** (preferred) |
+| Pages → Source | **GitHub Actions** |
 
-This repository's Pages site is currently configured as *Deploy from a branch*, and the deploy
-workflow accounts for that instead of assuming it away:
+If the source is switched to "Deploy from a branch", `deploy-pages` still reports success while the
+branch folder is what gets served — a green run that ships nothing. The workflow does not trust
+that status: after deploying it **fetches the live site** and fails the run if the site is not
+serving this build. So a misconfigured source shows up as a red run instead of a stale site.
 
-- **If Pages → Source is "GitHub Actions"**, `deploy-pages@v4` publishes the built `app/dist`
-  artifact. Nothing else is needed.
-- **If it is "Deploy from a branch"**, GitHub publishes the branch folder itself. `deploy-pages`
-  still succeeds, so the run goes green while the live site keeps serving whatever the branch
-  contains — a silent failure. To make that configuration work, the workflow also mirrors the
-  finished build into `docs/site/`. Set **Pages → Source: branch `main`, folder `/docs`** and the
-  live site is exactly the build the run produced. The folder starts with a `/docs` path because
-  the branch also holds this documentation.
+### Verified
 
-Switching to GitHub Actions is the cleaner arrangement and is what the workflow prefers; the
-mirror costs nothing and keeps the branch source honest in the meantime.
-
-> Verified on 8 December 2026: run [48137131700](https://github.com/arbabtalha/arbix-islamabad/actions/runs/48137131700)
-> built the world, typechecked, tested, built and deployed. The live site served the build from
-> that run — `data/manifest.json` reported `generatedAt` 19:14:02Z with 154 tiles, and the
-> content-hashed `assets/index-*.js` from that build.
-
----
+Run [48137131700](https://github.com/arbabtalha/arbix-islamabad/actions/runs/48137131700) and run
+[48141229173](https://github.com/arbabtalha/arbix-islamabad/actions/runs/48141229173) both completed
+every step — world build, pipeline tests, typecheck, unit tests, app build, artefact verification,
+Pages deploy. The live site was fetched after the second one and served the game, its content-hashed
+`assets/index-*.js`, `data/manifest.json` and `data/tiles/*.json` — the manifest's `generatedAt` matched that
+run's build, so the deployed artefact, not the branch folder, is what is being served.
 
 ## 2. Local development
 
@@ -118,7 +110,7 @@ cached elevation. A full cold build is about six minutes on a GitHub runner.
 | A layer extracts zero features | `download.py` refuses to continue (`refusing to publish an empty layer`). |
 | Type error or failing test | The run fails before building the bundle. |
 | Missing tile directory or wrong base path | The verify step fails with a specific message; nothing is published. |
-| Pages source left on the branch folder | The mirror step keeps `docs/site` equal to the build, so a `/docs` branch source still serves the current city. |
+| Pages source left on the branch folder | The post-deploy check fetches the live site and fails the run, so the mismatch is loud instead of silent. |
 | WebGL2 unavailable in the player's browser | The app shows a readable message with the reason instead of a blank canvas. |
 | A tile fails to load at runtime | Logged and skipped; the rest of the world keeps running. |
 
