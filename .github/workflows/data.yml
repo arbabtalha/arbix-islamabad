@@ -38,6 +38,8 @@ jobs:
   build-world:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -51,8 +53,11 @@ jobs:
 
       - name: Install geospatial dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "numpy>=2.0" "shapely>=2.0" "pyproj>=3.6"
+          set -x
+          python -m pip --version
+          python -m pip install --upgrade pip 2>&1 | tail -5
+          python -m pip install numpy shapely pyproj 2>&1 | tail -20
+          python -c "import numpy, shapely, pyproj; print(numpy.__version__, shapely.__version__, pyproj.__version__)"
 
       - name: Cache raw source data
         uses: actions/cache@v4
@@ -65,6 +70,7 @@ jobs:
       - name: Download sources
         if: ${{ inputs.rebuild_dem_only != true }}
         run: python3 pipeline/download.py --config config/islamabad.json
+        continue-on-error: false
 
       - name: Refresh terrain only
         if: ${{ inputs.rebuild_dem_only == true }}
@@ -101,6 +107,23 @@ jobs:
             app/public/data
             data/manifests/world.json
           retention-days: 30
+
+      - name: Publish the job log
+        if: always()
+        run: |
+          {
+            echo "status: ${{ job.status }}"
+            echo "date: $(date -u)"
+            python3 -c "import sys; print(sys.version)"
+            python3 -c "import numpy, shapely, pyproj; print('libs', numpy.__version__, shapely.__version__, pyproj.__version__)" 2>&1
+            ls -la data/raw 2>&1 | head -20
+            ls -la app/public/data 2>&1 | head -20
+          } > pipeline-log.txt 2>&1 || true
+          git config user.name "cipher-data-bot"
+          git config user.email "cipher-data-bot@users.noreply.github.com"
+          git add -f pipeline-log.txt
+          git commit -m "chore(data): pipeline log [skip ci]" || true
+          git push origin HEAD:${GITHUB_REF_NAME} || true
 
       - name: Commit generated data
         if: ${{ (github.event_name == 'push' || inputs.commit_data == true) }}
