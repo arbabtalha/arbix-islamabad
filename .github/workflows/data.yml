@@ -69,8 +69,7 @@ jobs:
 
       - name: Download sources
         if: ${{ inputs.rebuild_dem_only != true }}
-        run: python3 pipeline/download.py --config config/islamabad.json
-        continue-on-error: false
+        run: python3 pipeline/download.py --config config/islamabad.json --split 2 --deadline 900
 
       - name: Refresh terrain only
         if: ${{ inputs.rebuild_dem_only == true }}
