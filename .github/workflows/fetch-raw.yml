@@ -30,7 +30,10 @@ jobs:
         run: |
           git config user.name raw-bot
           git config user.email raw-bot@users.noreply.github.com
-          git checkout -b raw-sources-${{ github.run_id }}
           git add -f data/raw
-          git commit -m "chore: raw sources snapshot"
-          git push origin HEAD:raw-sources-${{ github.run_id }}
+          git commit -m "chore: raw sources snapshot" || true
+          git push origin HEAD:refs/heads/raw-sources-${{ github.run_id }} || {
+            git config http.postBuffer 524288000
+            git push origin HEAD:refs/heads/raw-sources-${{ github.run_id }}
+          }
+          echo "pushed ref raw-sources-${{ github.run_id }}"
