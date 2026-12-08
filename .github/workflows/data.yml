@@ -117,11 +117,13 @@ jobs:
             python3 -c "import sys; print(sys.version)"
             python3 -c "import numpy, shapely, pyproj; print('libs', numpy.__version__, shapely.__version__, pyproj.__version__)" 2>&1
             ls -la data/raw 2>&1 | head -20
+            echo '--- pipeline output ---'
+            test -f pipeline-output.txt && tail -60 pipeline-output.txt || echo 'no pipeline output'
             ls -la app/public/data 2>&1 | head -20
           } > pipeline-log.txt 2>&1 || true
           git config user.name "cipher-data-bot"
           git config user.email "cipher-data-bot@users.noreply.github.com"
-          git add -f pipeline-log.txt
+          git add -f pipeline-log.txt pipeline-output.txt
           git commit -m "chore(data): pipeline log [skip ci]" || true
           git push origin HEAD:${GITHUB_REF_NAME} || true
 

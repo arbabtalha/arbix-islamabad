@@ -19,3 +19,6 @@ __pycache__/
 *.log
 tests/artifacts/
 google_drive/
+
+pipeline-output.txt
+pipeline-log.txt

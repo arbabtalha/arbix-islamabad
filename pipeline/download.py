@@ -94,8 +94,16 @@ out tags center;
 DEM_URL = "https://s3.amazonaws.com/elevation-tiles-prod/skadi/{ns}/{tile}.hgt.gz"
 
 
+LOG_PATH = ROOT / "pipeline-output.txt"
+
+
 def log(msg: str) -> None:
     print(msg, flush=True)
+    try:
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(msg + "\n")
+    except OSError:
+        pass
 
 
 def http_post(url: str, data: bytes, timeout: int = 240, retries: int = 3) -> bytes:
@@ -206,6 +214,7 @@ def main() -> None:
     ap.add_argument("--only", nargs="*", default=None, help="subset of queries to run")
     args = ap.parse_args()
 
+    LOG_PATH.write_text("", encoding="utf-8")
     cfg = json.loads(Path(args.config).read_text())
     area = cfg["coverage"]["contextArea"]
     b = {"south": area["south"], "west": area["west"], "north": area["north"], "east": area["east"]}
