@@ -431,4 +431,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        log("DOWNLOAD FAILED\n" + traceback.format_exc())
+        raise
