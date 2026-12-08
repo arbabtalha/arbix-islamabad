@@ -1,0 +1,86 @@
+{
+  "generatedAt": "2026-12-08T18:54:17Z",
+  "stats": {
+    "buildings": 5010,
+    "roadSegments": 36335,
+    "trees": 95543,
+    "waterBodies": 130,
+    "tiles": 154,
+    "roadLengthKm": 4989.5
+  },
+  "roadLengthKm": 4989.5,
+  "bounds": {
+    "minX": -2850,
+    "minZ": -7600,
+    "maxX": 10450,
+    "maxZ": 2850
+  },
+  "terrain": {
+    "cell": 22.0,
+    "cols": 606,
+    "rows": 476,
+    "min": 436.4352722167969,
+    "max": 1189.8660888671875
+  },
+  "heightSources": {
+    "estimate:type": 4876,
+    "tag:levels": 50,
+    "estimate:context": 69,
+    "tag:height": 15
+  },
+  "landmarks": [
+    {
+      "id": "faisal-mosque",
+      "lat": 33.729985,
+      "lon": 73.038035,
+      "groundY": 551.9
+    },
+    {
+      "id": "pakistan-monument",
+      "lat": 33.693189,
+      "lon": 73.068598,
+      "groundY": 524.7
+    },
+    {
+      "id": "daman-e-koh",
+      "lat": 33.73935,
+      "lon": 73.055682,
+      "groundY": 671.2
+    },
+    {
+      "id": "rawal-lake",
+      "lat": 33.705224,
+      "lon": 73.126351,
+      "groundY": 476.8
+    },
+    {
+      "id": "blue-area",
+      "lat": 33.712888,
+      "lon": 73.063266,
+      "groundY": 507.5
+    },
+    {
+      "id": "shakarparian",
+      "lat": 33.690316,
+      "lon": 73.088217,
+      "groundY": 480.3
+    },
+    {
+      "id": "aabpara",
+      "lat": 33.707871,
+      "lon": 73.089984,
+      "groundY": 490.3
+    },
+    {
+      "id": "centaurus",
+      "lat": 33.707894,
+      "lon": 73.049867,
+      "groundY": 507.5
+    }
+  ],
+  "files": {
+    "context.json": "f3511175f9d8b601",
+    "manifest.json": "e4f3a48d226a1cd0",
+    "terrain.json": "0c8d21d49fa49080"
+  }
+}

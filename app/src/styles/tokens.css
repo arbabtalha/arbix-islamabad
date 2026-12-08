@@ -1,0 +1,101 @@
+/* Hallmark · theme: cipher-terrain · genre: atmospheric · craft: design-craft · v1.0.0 */
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R4 V4 · weakest: E, mobile control chrome risks crowding the view; solved with a two-thumb layout that fades when idle */
+/* Hallmark · hero: split — wordmark left, live world facts right, sky behind both */
+/* Hallmark · surface: absolute · the ink is a map surface, not paper; accents stay under 8% of any viewport */
+
+/*
+  Cipher Islamabad 3D — design tokens.
+  One anchor hue (Margalla pine, hue 158) and one warm signal (sun-bleached sandstone).
+  Every colour below is mixed for this game; none is a framework default.
+*/
+
+:root {
+  color-scheme: dark;
+
+  /* anchor hue: the pine belt above the city */
+  --pine-950: oklch(18.5% 0.028 158);
+  --pine-900: oklch(22.5% 0.032 158);
+  --pine-850: oklch(26.5% 0.034 158);
+  --pine-800: oklch(31% 0.033 158);
+  --pine-700: oklch(40% 0.03 158);
+  --pine-500: oklch(58% 0.028 158);
+  --pine-300: oklch(76% 0.022 158);
+  --pine-100: oklch(92% 0.012 158);
+
+  /* warm signal: the sandstone of the mosque courtyard at 10 a.m. */
+  --sand-600: oklch(66% 0.108 76);
+  --sand-500: oklch(74% 0.118 78);
+  --sand-400: oklch(81% 0.104 80);
+  --sand-200: oklch(90% 0.048 82);
+
+  /* a cold counterpoint used only for water and the free-camera mode */
+  --slate-700: oklch(38% 0.036 232);
+  --slate-500: oklch(56% 0.038 232);
+  --slate-300: oklch(74% 0.026 232);
+
+  --ink: oklch(95.5% 0.006 158);
+  --ink-muted: oklch(78% 0.012 158);
+  --ink-faint: oklch(62% 0.014 158);
+
+  /* surfaces: the ladder, light to dark */
+  --surface-canvas: var(--pine-950);
+  --surface-panel: oklch(21% 0.026 158 / 0.92);
+  --surface-well: oklch(25% 0.028 158 / 0.72);
+  --surface-chip: oklch(29% 0.028 158 / 0.66);
+  --hairline: oklch(48% 0.02 158 / 0.42);
+  --hairline-strong: oklch(58% 0.022 158 / 0.56);
+
+  --accent: var(--sand-500);
+  --accent-ink: oklch(22% 0.03 76);
+  --accent-hover: var(--sand-400);
+  --focus: var(--sand-200);
+  --danger: oklch(64% 0.14 32);
+  --ok: oklch(72% 0.11 148);
+
+  /* type */
+  --font-display: 'Antonio Variable', 'Antonio', 'Arial Narrow', sans-serif;
+  --font-body: 'Figtree Variable', 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.0625rem;
+  --step-2: 1.3125rem;
+  --step-3: 1.75rem;
+  --step-4: 2.5rem;
+  --step-5: clamp(3rem, 7vw, 5.5rem);
+  --step-6: clamp(3.4rem, 9vw, 7.5rem);
+
+  --leading-tight: 1.04;
+  --leading-snug: 1.18;
+  --leading-body: 1.58;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+
+  --shadow-panel: 0 24px 60px -28px oklch(12% 0.02 158 / 0.9), 0 2px 10px -4px oklch(12% 0.02 158 / 0.6);
+  --shadow-lift: 0 18px 36px -24px oklch(10% 0.02 158 / 0.85);
+
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.6, 0.04, 0.35, 1);
+  --dur-fast: 120ms;
+  --dur-mid: 220ms;
+
+  --max-measure: 62ch;
+  --container: 1180px;
+  --gutter: clamp(1.25rem, 4vw, 3.5rem);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}

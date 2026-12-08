@@ -1,0 +1,33 @@
+{
+  "name": "cipher-islamabad-3d",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Cipher Islamabad 3D — a real-world 3D exploration game of Islamabad built from OpenStreetMap and SRTM elevation data.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/antonio": "5.3.1",
+    "@fontsource-variable/figtree": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
