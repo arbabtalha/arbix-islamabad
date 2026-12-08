@@ -1,15 +1,18 @@
 name: Deploy to GitHub Pages
 
-# GitHub Pages project site for arbabtalha/arbix-islamabad.
-#
 # The published site is a static build of `app/` at the base path /arbix-islamabad/.
-# This workflow builds the site and publishes it. GitHub Pages for this repository is
-# configured (by the repository settings, not by this file) to serve the result.
+# World data is generated in the same run from live public sources (OpenStreetMap,
+# SRTM) so a deploy never ships a stale or hand-edited city.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      reuse_committed_world:
+        description: Skip the data build and ship the world already committed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,13 +20,13 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-main
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -34,6 +37,65 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: app/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install geospatial dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy shapely pyproj osmium
+
+      - name: Cache raw sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw/dem
+            data/raw/pakistan-latest.osm.pbf
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Generate the world from OpenStreetMap and SRTM
+        if: ${{ inputs.reuse_committed_world != true }}
+        run: |
+          python3 pipeline/download.py --config config/islamabad.json --source pbf
+          python3 pipeline/process.py --config config/islamabad.json
+
+      - name: Use the committed world
+        if: ${{ inputs.reuse_committed_world == true }}
+        run: |
+          test -f app/public/data/manifest.json || { echo "no committed world to reuse"; exit 1; }
+
+      - name: Record world build
+        run: |
+          {
+            echo "## World"
+            echo ""
+            echo "| metric | value |"
+            echo "| --- | --- |"
+          } >> $GITHUB_STEP_SUMMARY
+          if [ -f data/manifests/world.json ]; then
+            python3 - <<'PY' >> $GITHUB_STEP_SUMMARY
+          import json, pathlib
+          rec = json.loads(pathlib.Path('data/manifests/world.json').read_text())
+          s = rec['stats']
+          rows = [
+            ('building footprints', f"{s['buildings']:,}"),
+            ('road segments', f"{s['roadSegments']:,}"),
+            ('road length', f"{rec['roadLengthKm']:,} km"),
+            ('trees', f"{s['trees']:,}"),
+            ('water bodies', s['waterBodies']),
+            ('tiles', s['tiles']),
+            ('relief', f"{rec['terrain']['min']}\u2013{rec['terrain']['max']} m"),
+            ('landmarks', len(rec['landmarks'])),
+            ('height sources', rec['heightSources']),
+          ]
+          for k, v in rows:
+              print(f"| {k} | {v} |")
+          PY
+          fi
 
       - name: Install dependencies from the lockfile
         working-directory: app
@@ -57,11 +119,9 @@ jobs:
         run: |
           set -euo pipefail
           test -f app/dist/index.html || { echo "index.html missing"; exit 1; }
-          test -f app/dist/data/manifest.json || { echo "world manifest missing — run the data workflow first"; exit 1; }
+          test -f app/dist/data/manifest.json || { echo "world manifest missing"; exit 1; }
           test -d app/dist/data/tiles || { echo "tiles missing"; exit 1; }
-          tiles=$(ls app/dist/data/tiles | wc -l)
-          echo "tiles published: $tiles"
-          # A project site must reference its assets under the repository base path.
+          echo "tiles published: $(ls app/dist/data/tiles | wc -l)"
           grep -q '/arbix-islamabad/assets/' app/dist/index.html || {
             echo "asset paths are not under /arbix-islamabad/ — base path is wrong"; exit 1;
           }
