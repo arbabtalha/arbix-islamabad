@@ -8,11 +8,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      reuse_committed_world:
-        description: Skip the data build and ship the world already committed
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -57,16 +52,13 @@ jobs:
           key: raw-${{ github.run_id }}
           restore-keys: raw-
 
+      # The world is always built from source here. That is deliberate: it means the repository
+      # never has to carry raw extracts, and the published city is provably the output of this
+      # pipeline rather than of someone's laptop. It costs about six minutes per deploy.
       - name: Generate the world from OpenStreetMap and SRTM
-        if: ${{ inputs.reuse_committed_world != true }}
         run: |
           python3 pipeline/download.py --config config/islamabad.json --source pbf
           python3 pipeline/process.py --config config/islamabad.json
-
-      - name: Use the committed world
-        if: ${{ inputs.reuse_committed_world == true }}
-        run: |
-          test -f app/public/data/manifest.json || { echo "no committed world to reuse"; exit 1; }
 
       - name: Record world build
         run: |
