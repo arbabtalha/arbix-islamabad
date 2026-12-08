@@ -470,15 +470,16 @@ def main() -> None:
     log(f"origin {origin_ll} -> UTM {ox:.1f}, {oz:.1f}")
 
     def local(lon, lat):  # noqa: ANN001, ANN202
-        x, z = to_utm.transform(lon, lat)
-        return x - ox, z - oz
+        """WGS84 -> local metres: +x east, +z south (the frame the game uses)."""
+        east, north = to_utm.transform(lon, lat)
+        return east - ox, oz - north
 
     # The terrain grid is generated in UTM about the true origin, then reported in local metres.
     class OriginShift:
-        """Transformer wrapper so TerrainGrid can invert local metres to WGS84."""
+        """Transformer wrapper so TerrainGrid can invert local metres back to WGS84."""
 
         def transform(self, x, z, direction="INVERSE"):  # noqa: ANN001, ANN201
-            return from_utm.transform(np.asarray(x) + ox, np.asarray(z) + oz)
+            return from_utm.transform(np.asarray(x) + ox, oz - np.asarray(z))
 
     log("== terrain ==")
     dem = Dem(RAW / "dem")
@@ -498,11 +499,12 @@ def main() -> None:
     ctx = cfg["coverage"]["contextArea"]
     csw = local(ctx["west"], ctx["south"])
     cne = local(ctx["east"], ctx["north"])
+    # The shell must contain the play window, otherwise the horizon starts inside the city.
     context_bounds = {
-        "minX": math.floor(csw[0] / 100) * 100,
-        "minZ": math.floor(cne[1] / 100) * 100,
-        "maxX": math.ceil(cne[0] / 100) * 100,
-        "maxZ": math.ceil(csw[1] / 100) * 100,
+        "minX": math.floor(min(csw[0], play_bounds["minX"]) / 100) * 100,
+        "minZ": math.floor(min(cne[1], play_bounds["minZ"]) / 100) * 100,
+        "maxX": math.ceil(max(cne[0], play_bounds["maxX"]) / 100) * 100,
+        "maxZ": math.ceil(max(csw[1], play_bounds["maxZ"]) / 100) * 100,
     }
     context = TerrainGrid(dem, OriginShift(), context_bounds, args.context_cell, origin_ll)
 
@@ -673,7 +675,7 @@ def main() -> None:
             continue
         centroid = poly.centroid
         i = int((centroid.x - play_bounds["minX"]) // tile_size)
-        j = int((centroid.z - play_bounds["minZ"]) // tile_size)
+        j = int((centroid.y - play_bounds["minZ"]) // tile_size)
         if not (0 <= i < ni and 0 <= j < nj):
             continue
         feature = {
@@ -704,6 +706,7 @@ def main() -> None:
             continue
         kind = ROAD_KIND_MAP[highway]
         width = width_of(tags, highway)
+        road_length_m += line.length
         # One way can cross several tiles; clip with a margin so ribbons continue seamlessly.
         for i in range(ni):
             for j in range(nj):
@@ -728,7 +731,6 @@ def main() -> None:
                         seg["name"] = tags["name"]
                     tiles[tile_id(i, j)]["roads"].append(seg)
                     road_segments_total += 1
-                    road_length_m += part.length
     log(f"  {road_segments_total} clipped road segments, {road_length_m/1000:.0f} km")
 
     # ---- land cover and trees ----
@@ -794,9 +796,9 @@ def main() -> None:
         for p in pts:
             if building_union.contains(p) or water_area.contains(p) or road_union.contains(p):
                 continue
-            if not (play_bounds["minX"] <= p.x <= play_bounds["maxX"] and play_bounds["minZ"] <= p.z <= play_bounds["maxZ"]):
+            if not (play_bounds["minX"] <= p.x <= play_bounds["maxX"] and play_bounds["minZ"] <= p.y <= play_bounds["maxZ"]):
                 continue
-            tree_points.append((p.x, p.z))
+            tree_points.append((p.x, p.y))
 
     log(f"  {len(tree_points)} tree positions")
     rng = np.random.default_rng(20261208)
@@ -813,7 +815,7 @@ def main() -> None:
     for poly, kind in surface_polys:
         centroid = poly.centroid
         i = int((centroid.x - play_bounds["minX"]) // tile_size)
-        j = int((centroid.z - play_bounds["minZ"]) // tile_size)
+        j = int((centroid.y - play_bounds["minZ"]) // tile_size)
         if not (0 <= i < ni and 0 <= j < nj):
             continue
         for group in rings_of(poly):
@@ -826,7 +828,7 @@ def main() -> None:
             continue
         centroid = poly.centroid
         i = int((centroid.x - play_bounds["minX"]) // tile_size)
-        j = int((centroid.z - play_bounds["minZ"]) // tile_size)
+        j = int((centroid.y - play_bounds["minZ"]) // tile_size)
         if not (0 <= i < ni and 0 <= j < nj):
             continue
         # shoreline elevations: sample the exterior at ~25 m spacing
@@ -947,8 +949,14 @@ def main() -> None:
         "bounds": {k: round(v, 1) for k, v in play_bounds.items()},
         "tileSize": tile_size,
         "tiles": sorted(tile_index, key=lambda t: (t["j"], t["i"])),
-        "terrain": terrain.payload(),
-        "context": context.payload(),
+        "terrainGrid": {
+            "cols": terrain.cols, "rows": terrain.rows, "cell": terrain.cell,
+            "minHeight": round(terrain.min_height, 1), "maxHeight": round(terrain.max_height, 1),
+        },
+        "contextGrid": {
+            "cols": context.cols, "rows": context.rows, "cell": context.cell,
+            "minHeight": round(context.min_height, 1), "maxHeight": round(context.max_height, 1),
+        },
         "landmarks": landmarks,
         "stats": {
             "buildings": total_buildings,

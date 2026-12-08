@@ -6,7 +6,7 @@ import './styles/app.css';
 import { Game } from './engine/Game.ts';
 import { UI } from './ui/UI.ts';
 import { Minimap } from './ui/Minimap.ts';
-import { loadManifest } from './data/world.ts';
+import { loadContextTerrain, loadManifest, loadTerrainData } from './data/world.ts';
 
 /**
  * Boot sequence, in the order the player experiences it:
@@ -19,7 +19,12 @@ async function main(): Promise<void> {
   const canvas = document.getElementById('world') as HTMLCanvasElement | null;
   if (!canvas) throw new Error('canvas missing');
 
-  const probe = canvas.getContext('webgl2', { antialias: false });
+  // Probe on a throwaway canvas: a canvas can only ever hand out one context, so probing the
+  // real one would leave three.js with a dead context.
+  const probeCanvas = document.createElement('canvas');
+  probeCanvas.width = 8;
+  probeCanvas.height = 8;
+  const probe = probeCanvas.getContext('webgl2');
   if (!probe) {
     document.getElementById('fatal')!.hidden = false;
     (document.getElementById('fatal-detail') as HTMLElement).textContent =
@@ -27,8 +32,7 @@ async function main(): Promise<void> {
     document.getElementById('boot')!.hidden = true;
     return;
   }
-  const lose = probe.getExtension('WEBGL_lose_context');
-  lose?.loseContext();
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
 
   const game = new Game(canvas);
 
@@ -56,15 +60,18 @@ async function main(): Promise<void> {
     return;
   }
 
-  bootStatus(34, 'Building the ground');
+  bootStatus(28, 'Reading the elevation grid');
+  const [terrain, context] = await Promise.all([loadTerrainData(), loadContextTerrain()]);
+
+  bootStatus(46, 'Building the ground');
   const ui = new UI(game, manifest);
-  game.boot(manifest);
+  game.boot(manifest, terrain, context);
 
   bootStatus(72, 'Loading the city around Faisal Mosque');
   // Give the tile manager a couple of frames at the start point before showing the menu.
   await new Promise((r) => setTimeout(r, 60));
   const minimapCanvas = document.getElementById('minimap') as HTMLCanvasElement;
-  const minimap = new Minimap(minimapCanvas, manifest, game);
+  const minimap = new Minimap(minimapCanvas, manifest, game, terrain);
 
   bootStatus(100, 'Ready');
   await new Promise((r) => requestAnimationFrame(() => r(null)));

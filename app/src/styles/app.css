@@ -8,6 +8,11 @@
   box-sizing: border-box;
 }
 
+/* The `hidden` attribute must win over any layout display declared below. */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   overflow-x: clip;

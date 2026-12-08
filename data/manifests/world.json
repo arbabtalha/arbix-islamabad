@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-12-08T16:21:54Z",
+  "stats": {
+    "buildings": 298,
+    "roadSegments": 160,
+    "trees": 135725,
+    "waterBodies": 1,
+    "tiles": 104
+  },
+  "roadLengthKm": 39.2,
+  "bounds": {
+    "minX": -1900,
+    "minZ": -7600,
+    "maxX": 5700,
+    "maxZ": 4750
+  },
+  "terrain": {
+    "cell": 22.0,
+    "cols": 347,
+    "rows": 563,
+    "min": 463.0,
+    "max": 771.0
+  },
+  "heightSources": {
+    "tag:height": 42,
+    "estimate:type": 211,
+    "tag:levels": 45
+  },
+  "landmarks": [
+    {
+      "id": "faisal-mosque",
+      "lat": 33.7297,
+      "lon": 73.0373,
+      "groundY": 536.7
+    },
+    {
+      "id": "pakistan-monument",
+      "lat": 33.693,
+      "lon": 73.068,
+      "groundY": 497.0
+    },
+    {
+      "id": "daman-e-koh",
+      "lat": 33.7483,
+      "lon": 73.0539,
+      "groundY": 664.5
+    },
+    {
+      "id": "rawal-lake",
+      "lat": 33.667,
+      "lon": 73.095,
+      "groundY": 464.0
+    },
+    {
+      "id": "blue-area",
+      "lat": 33.7185,
+      "lon": 73.078,
+      "groundY": 511.0
+    },
+    {
+      "id": "lake-view-park",
+      "lat": 33.705,
+      "lon": 73.085,
+      "groundY": 498.0
+    },
+    {
+      "id": "shakarparian",
+      "lat": 33.688,
+      "lon": 73.07,
+      "groundY": 492.7
+    },
+    {
+      "id": "aabpara",
+      "lat": 33.716,
+      "lon": 73.086,
+      "groundY": 507.8
+    },
+    {
+      "id": "centaurus",
+      "lat": 33.706,
+      "lon": 73.05,
+      "groundY": 509.0
+    }
+  ],
+  "files": {
+    "context.json": "e3b0bd913a3340ab",
+    "manifest.json": "f566784511dc7caa",
+    "terrain.json": "395789dd3bbe3385"
+  }
+}

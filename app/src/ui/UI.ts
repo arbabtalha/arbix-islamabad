@@ -201,7 +201,7 @@ export class UI {
     this.els['fact-buildings'].textContent = s.buildings.toLocaleString('en-GB');
     this.els['fact-roads'].textContent = `${roadKm.toLocaleString('en-GB')} km`;
     this.els['fact-relief'].textContent = `${Math.round(
-      this.manifest.terrain.maxHeight - this.manifest.terrain.minHeight,
+      this.manifest.terrainGrid.maxHeight - this.manifest.terrainGrid.minHeight,
     )} m`;
     this.els['fact-landmarks'].textContent = String(this.manifest.landmarks.length);
     this.els['hud-progress'].textContent = `0 of ${this.manifest.landmarks.length} found`;
@@ -453,7 +453,7 @@ export class UI {
       <p>One metre to one metre, horizontally and vertically. The window covers about ${Math.round(
         (this.manifest.bounds.maxX - this.manifest.bounds.minX) / 1000,
       )} by ${Math.round((this.manifest.bounds.maxZ - this.manifest.bounds.minZ) / 1000)} km of the capital, with terrain relief of ${Math.round(
-        this.manifest.terrain.maxHeight - this.manifest.terrain.minHeight,
+        this.manifest.terrainGrid.maxHeight - this.manifest.terrainGrid.minHeight,
       )} m between the lowest ground and the highest ridge.</p>
       <h3>Counts</h3>
       <p>${s.buildings.toLocaleString('en-GB')} building footprints · ${s.roadSegments.toLocaleString(

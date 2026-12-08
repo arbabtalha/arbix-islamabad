@@ -121,9 +121,9 @@ export interface WorldManifest {
   bounds: Bounds;
   tileSize: number;
   tiles: { id: string; i: number; j: number; bounds: Bounds; buildings: number; roads: number }[];
-  terrain: TerrainData;
-  /** A coarse terrain grid for the surrounding shell, used only for the horizon. */
-  context: TerrainData;
+  /** Pixel spans of the terrain grids, which are fetched separately (they are megabytes). */
+  terrainGrid: { cols: number; rows: number; cell: number; minHeight: number; maxHeight: number };
+  contextGrid: { cols: number; rows: number; cell: number; minHeight: number; maxHeight: number };
   landmarks: LandmarkData[];
   stats: {
     buildings: number;

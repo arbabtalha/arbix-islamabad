@@ -1,5 +1,5 @@
 import type { Game } from '../engine/Game.ts';
-import type { WorldManifest } from '../data/types.ts';
+import type { TerrainData, WorldManifest } from '../data/types.ts';
 
 /**
  * Minimap.
@@ -13,21 +13,24 @@ export class Minimap {
   private canvas: HTMLCanvasElement;
   private manifest: WorldManifest;
   private game: Game;
+  private terrain: TerrainData;
   private relief: HTMLCanvasElement | null = null;
 
-  constructor(canvas: HTMLCanvasElement, manifest: WorldManifest, game: Game) {
+  constructor(canvas: HTMLCanvasElement, manifest: WorldManifest, game: Game, terrain: TerrainData) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D context unavailable');
     this.ctx = ctx;
     this.manifest = manifest;
     this.game = game;
+    this.terrain = terrain;
     this.renderRelief();
   }
 
   /** Bake the elevation grid once into an offscreen image. */
   private renderRelief(): void {
-    const { terrain, bounds } = this.manifest;
+    const { bounds } = this.manifest;
+    const terrain = this.terrain;
     const w = 256;
     const h = 256;
     const c = document.createElement('canvas');

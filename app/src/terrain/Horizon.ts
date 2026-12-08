@@ -12,83 +12,73 @@ export class Horizon {
   readonly mesh: THREE.Mesh;
   private readonly material: THREE.MeshStandardMaterial;
 
-  constructor(sampler: TerrainSampler, rings = 4, step = 420) {
-    const playCols = sampler.data.cols;
-    const playRows = sampler.data.rows;
+  /**
+   * @param context sampler over the coarse shell grid (covers the play window and beyond)
+   * @param play    sampler over the detailed play grid (defines the hole)
+   */
+  constructor(context: TerrainSampler, play: TerrainSampler) {
+    const d = context.data;
+    const step = Math.max(2, Math.round(160 / d.cell));
+    const cols = Math.floor((d.cols - 1) / step) + 1;
+    const rows = Math.floor((d.rows - 1) / step) + 1;
 
-    const buildGrid = (): THREE.BufferGeometry => {
-      const data = sampler.data;
-      const playMinX = data.originX;
-      const playMinZ = data.originZ;
-      const playMaxX = data.originX + (playCols - 1) * data.cell;
-      const playMaxZ = data.originZ + (playRows - 1) * data.cell;
+    const pb = play.data;
+    const playMinX = pb.originX;
+    const playMinZ = pb.originZ;
+    const playMaxX = pb.originX + (pb.cols - 1) * pb.cell;
+    const playMaxZ = pb.originZ + (pb.rows - 1) * pb.cell;
 
-      // One flat ring of quads per side, each subdivided into `step`-metre cells.
-      const positions: number[] = [];
-      const indices: number[] = [];
-      const colors: number[] = [];
-      const c = new THREE.Color();
-      let vi = 0;
+    const positions: number[] = [];
+    const colors: number[] = [];
+    const indices: number[] = [];
+    const index = new Map<string, number>();
+    const c = new THREE.Color();
 
-      const pushQuadStrip = (
-        ax: number, az: number, bx: number, bz: number,
-        dirX: number, dirZ: number, length: number,
-      ) => {
-        const steps = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / step));
-        for (let r = 0; r < rings; r++) {
-          const d0 = (length / rings) * r;
-          const d1 = (length / rings) * (r + 1);
-          for (let s = 0; s < steps; s++) {
-            const t0 = s / steps;
-            const t1 = (s + 1) / steps;
-            const x0 = ax + (bx - ax) * t0;
-            const z0 = az + (bz - az) * t0;
-            const x1 = ax + (bx - ax) * t1;
-            const z1 = az + (bz - az) * t1;
-            const p = [
-              [x0 + dirX * d0, z0 + dirZ * d0],
-              [x1 + dirX * d0, z1 + dirZ * d0],
-              [x1 + dirX * d1, z1 + dirZ * d1],
-              [x0 + dirX * d1, z0 + dirZ * d1],
-            ];
-            for (const [px, pz] of p) {
-              const y = sampler.heightAt(px, pz);
-              positions.push(px, y, pz);
-              const fade = THREE.MathUtils.clamp(d0 / length, 0, 1);
-              c.set('#7d7a63').lerp(new THREE.Color('#c3c1b0'), fade * 0.55);
-              c.lerp(new THREE.Color('#6e7a52'), 0.35);
-              colors.push(c.r, c.g, c.b);
-            }
-            indices.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
-            vi += 4;
-          }
-        }
-      };
-
-      const w = playMaxX - playMinX;
-      const d = playMaxZ - playMinZ;
-      const L = 7000;
-      // north, south, west, east strips
-      pushQuadStrip(playMinX, playMinZ, playMaxX, playMinZ, 0, -1, L);
-      pushQuadStrip(playMinX, playMaxZ, playMaxX, playMaxZ, 0, 1, L);
-      pushQuadStrip(playMinX, playMinZ, playMinX, playMaxZ, -1, 0, L);
-      pushQuadStrip(playMaxX, playMinZ, playMaxX, playMaxZ, 1, 0, L);
-      // corners
-      pushQuadStrip(playMinX, playMinZ, playMinX, playMinZ, -1, -1, L);
-      pushQuadStrip(playMaxX, playMinZ, playMaxX, playMinZ, 1, -1, L);
-      pushQuadStrip(playMinX, playMaxZ, playMinX, playMaxZ, -1, 1, L);
-      pushQuadStrip(playMaxX, playMaxZ, playMaxX, playMaxZ, 1, 1, L);
-      void w;
-      void d;
-
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      geo.setIndex(indices);
-      geo.computeVertexNormals();
-      geo.computeBoundingSphere();
-      return geo;
+    const vertex = (i: number, j: number): number => {
+      const key = `${i}:${j}`;
+      const hit = index.get(key);
+      if (hit !== undefined) return hit;
+      const x = d.originX + i * step * d.cell;
+      const z = d.originZ + j * step * d.cell;
+      const y = context.heightAt(x, z);
+      positions.push(x, y, z);
+      // Tint by height and slope: forested slope above, plain below, and a haze lift outward.
+      const relief = Math.max(1, d.maxHeight - d.minHeight);
+      const t = (y - d.minHeight) / relief;
+      c.set('#8a8670').lerp(new THREE.Color('#4f6040'), THREE.MathUtils.smoothstep(t, 0.15, 0.65));
+      c.lerp(new THREE.Color('#9a9484'), THREE.MathUtils.smoothstep(t, 0.72, 0.95) * 0.35);
+      const dx = Math.max(0, playMinX - x, x - playMaxX);
+      const dz = Math.max(0, playMinZ - z, z - playMaxZ);
+      const away = Math.min(1, Math.hypot(dx, dz) / 6000);
+      c.lerp(new THREE.Color('#bdb8a6'), away * 0.35);
+      colors.push(c.r, c.g, c.b);
+      index.set(key, positions.length / 3 - 1);
+      return positions.length / 3 - 1;
     };
+
+    for (let j = 0; j < rows - 1; j++) {
+      for (let i = 0; i < cols - 1; i++) {
+        const x0 = d.originX + i * step * d.cell;
+        const x1 = d.originX + (i + 1) * step * d.cell;
+        const z0 = d.originZ + j * step * d.cell;
+        const z1 = d.originZ + (j + 1) * step * d.cell;
+        // Skip any quad fully inside the play window: the detailed mesh owns that area.
+        const inside = x0 >= playMinX - 1 && x1 <= playMaxX + 1 && z0 >= playMinZ - 1 && z1 <= playMaxZ + 1;
+        if (inside) continue;
+        const a = vertex(i, j);
+        const b = vertex(i + 1, j);
+        const cc = vertex(i + 1, j + 1);
+        const dd = vertex(i, j + 1);
+        indices.push(a, dd, cc, a, cc, b);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
 
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -96,7 +86,7 @@ export class Horizon {
       metalness: 0,
       fog: true,
     });
-    this.mesh = new THREE.Mesh(buildGrid(), this.material);
+    this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.name = 'horizon';
     this.mesh.receiveShadow = false;
     this.mesh.matrixAutoUpdate = false;

@@ -42,4 +42,12 @@ export function loadTile(id: string): Promise<TileData> {
   return fetchJson<TileData>(`data/tiles/${id}.json`);
 }
 
+export function loadTerrainData(): Promise<TerrainData> {
+  return fetchJson<TerrainData>('data/terrain.json');
+}
+
+export function loadContextTerrain(): Promise<TerrainData> {
+  return fetchJson<TerrainData>('data/context.json');
+}
+
 export type { TerrainData, TileData, WorldManifest, BuildingFeature };

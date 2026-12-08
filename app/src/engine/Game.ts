@@ -10,7 +10,7 @@ import { LandmarkSystem } from '../landmarks/LandmarkSystem.ts';
 import { Player } from '../player/Player.ts';
 import { FlyCamera } from '../player/FlyCamera.ts';
 import { Input } from '../player/Input.ts';
-import type { WorldManifest } from '../data/types.ts';
+import type { TerrainData, WorldManifest } from '../data/types.ts';
 
 export type CameraMode = 'walk' | 'fly' | 'attract';
 
@@ -38,6 +38,7 @@ export class Game {
   readonly gpu = { renderer: 'unknown', vendor: 'unknown', webgl2: false };
 
   manifest: WorldManifest | null = null;
+  contextData!: TerrainData;
   sampler: TerrainSampler | null = null;
   collision = new CollisionField();
   sky = new SkyRig(8000);
@@ -120,9 +121,10 @@ export class Game {
     this.resize();
   }
 
-  boot(manifest: WorldManifest): void {
+  boot(manifest: WorldManifest, terrain: TerrainData, context: TerrainData): void {
     this.manifest = manifest;
-    this.sampler = new TerrainSampler(manifest.terrain);
+    this.contextData = context;
+    this.sampler = new TerrainSampler(terrain);
     this.player = new Player(this.sampler);
     this.fly = new FlyCamera(this.sampler);
     this.landmarks = new LandmarkSystem(this.sampler);
@@ -131,12 +133,12 @@ export class Game {
     this.scene.fog = this.sky.makeFog();
 
     this.terrainMesh = new TerrainMesh(this.sampler, {
-      segments: this.quality.level === 'low' ? Math.round((manifest.terrain.cols - 1) * 0.5) : undefined,
+      segments: this.quality.level === 'low' ? Math.round((terrain.cols - 1) * 0.5) : undefined,
     });
     this.scene.add(this.terrainMesh.mesh);
 
     if (this.quality.horizon) {
-      this.horizon = new Horizon(this.sampler);
+      this.horizon = new Horizon(new TerrainSampler(this.contextData), this.sampler);
       this.scene.add(this.horizon.mesh);
     }
 
@@ -153,6 +155,22 @@ export class Game {
     const sz = start ? start.z + 210 : 0;
     this.player?.placeAt(sx, sz, Math.PI * 0.18);
     this.fly?.placeAt(sx, (this.sampler?.heightAt(sx, sz) ?? 500) + 260, sz + 320, 0, -0.42);
+
+    // Look toward the city centre from wherever the player spawns, so the first frame of play
+    // contains the mosque and the sectors behind it rather than empty ground.
+    if (this.player && this.manifest) {
+      const target = new THREE.Vector3(0, 0, 0);
+      const m = this.manifest.landmarks.find((l) => l.id === 'pakistan-monument');
+      if (m) target.set(m.x, 0, m.z);
+      const dx = target.x - this.player.position.x;
+      const dz = target.z - this.player.position.z;
+      this.player.yaw = Math.atan2(-dx, -dz);
+      this.player.pitch = -0.04;
+      if (this.fly) {
+        this.fly.yaw = this.player.yaw;
+        this.fly.pitch = -0.38;
+      }
+    }
 
     this.resize();
     window.addEventListener('resize', () => this.resize());

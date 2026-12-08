@@ -39,3 +39,158 @@ Traceback (most recent call last):
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ValueError: zero-size array to reduction operation minimum which has no identity
 
+origin {'lat': 33.6937, 'lon': 73.0468} -> UTM 318967.8, 3729907.1
+== terrain ==
+  DEM N33E073: 3601x3601
+play bounds local metres: {'minX': -3750, 'minZ': -3000, 'maxX': 7500, 'maxZ': 5250}
+  terrain grid 513x376 @ 22.0 m: 463..513 m
+  terrain grid 191x178 @ 90.0 m: 463..721 m
+== openstreetmap ==
+  (missing osm-boundary.json)
+tile grid 15 x 11 @ 750 m
+== water ==
+  1 water polygons
+== buildings ==
+  298 footprints
+PROCESS FAILED
+Traceback (most recent call last):
+  File "/home/user/arbix-islamabad/pipeline/process.py", line 1005, in <module>
+    main()
+  File "/home/user/arbix-islamabad/pipeline/process.py", line 677, in main
+    j = int((centroid.z - play_bounds["minZ"]) // tile_size)
+             ^^^^^^^^^^
+  File "/home/user/arbix-islamabad/.venv/lib/python3.11/site-packages/shapely/geometry/point.py", line 108, in z
+    raise DimensionError("This point has no z coordinate.")
+shapely.errors.DimensionError: This point has no z coordinate.
+
+origin {'lat': 33.6937, 'lon': 73.0468} -> UTM 318967.8, 3729907.1
+== terrain ==
+  DEM N33E073: 3601x3601
+play bounds local metres: {'minX': -3750, 'minZ': -3000, 'maxX': 7500, 'maxZ': 5250}
+  terrain grid 513x376 @ 22.0 m: 463..513 m
+  terrain grid 191x178 @ 90.0 m: 463..721 m
+== openstreetmap ==
+  (missing osm-boundary.json)
+tile grid 15 x 11 @ 750 m
+== water ==
+  1 water polygons
+== buildings ==
+  298 footprints
+  placed 198 footprints in tiles
+== roads ==
+  116 clipped road segments, 118 km
+== vegetation ==
+  3 land-cover polygons
+PROCESS FAILED
+Traceback (most recent call last):
+  File "/home/user/arbix-islamabad/pipeline/process.py", line 1005, in <module>
+    main()
+  File "/home/user/arbix-islamabad/pipeline/process.py", line 798, in main
+    if not (play_bounds["minX"] <= p.x <= play_bounds["maxX"] and play_bounds["minZ"] <= p.z <= play_bounds["maxZ"]):
+                                                                                         ^^^
+  File "/home/user/arbix-islamabad/.venv/lib/python3.11/site-packages/shapely/geometry/point.py", line 108, in z
+    raise DimensionError("This point has no z coordinate.")
+shapely.errors.DimensionError: This point has no z coordinate.
+
+origin {'lat': 33.6937, 'lon': 73.0468} -> UTM 318967.8, 3729907.1
+== terrain ==
+  DEM N33E073: 3601x3601
+play bounds local metres: {'minX': -3750, 'minZ': -3000, 'maxX': 7500, 'maxZ': 5250}
+  terrain grid 513x376 @ 22.0 m: 463..513 m
+  terrain grid 191x178 @ 90.0 m: 463..721 m
+== openstreetmap ==
+  (missing osm-boundary.json)
+tile grid 15 x 11 @ 750 m
+== water ==
+  1 water polygons
+== buildings ==
+  298 footprints
+  placed 198 footprints in tiles
+== roads ==
+  116 clipped road segments, 118 km
+== vegetation ==
+  3 land-cover polygons
+  5980 tree positions
+== landmarks ==
+  ! faisal-mosque: outside the play window at -805,-4009 — skipped
+  pakistan-monument: Pakistan Monument at 1964, 115 (497 m)
+  ! daman-e-koh: outside the play window at 772,-6043 — skipped
+  rawal-lake: Rawal Lake at 4413, 3044 (464 m)
+  blue-area: Jinnah Avenue at 2943, -2696 (511 m)
+  lake-view-park: Lake View Park at 3564, -1187 (498 m)
+  shakarparian: Shakarparian at 2139, 673 (493 m)
+  aabpara: Aabpara at 3680, -2405 (508 m)
+  centaurus: The Centaurus at 322, -1358 (509 m)
+== write ==
+  165 tile files
+  manifest.json written (2110727 bytes)
+record written: {'buildings': 198, 'roadSegments': 116, 'trees': 5980, 'waterBodies': 1, 'tiles': 165}
+process stage complete
+origin {'lat': 33.6937, 'lon': 73.0468} -> UTM 318967.8, 3729907.1
+== terrain ==
+  DEM N33E073: 3601x3601
+play bounds local metres: {'minX': -1900, 'minZ': -7600, 'maxX': 5700, 'maxZ': 4750}
+  terrain grid 347x563 @ 22.0 m: 463..771 m
+  terrain grid 218x220 @ 90.0 m: 463..771 m
+== openstreetmap ==
+  (missing osm-boundary.json)
+tile grid 8 x 13 @ 950 m
+== water ==
+  1 water polygons
+== buildings ==
+  298 footprints
+  placed 298 footprints in tiles
+== roads ==
+  160 clipped road segments, 39 km
+== vegetation ==
+  3 land-cover polygons
+  135700 tree positions
+== landmarks ==
+  faisal-mosque: Faisal Mosque at -805, -4009 (537 m)
+  pakistan-monument: Pakistan Monument at 1964, 115 (497 m)
+  daman-e-koh: Daman-e-Koh at 772, -6043 (665 m)
+  rawal-lake: Rawal Lake at 4413, 3044 (464 m)
+  blue-area: Jinnah Avenue at 2943, -2696 (511 m)
+  lake-view-park: Lake View Park at 3564, -1187 (498 m)
+  shakarparian: Shakarparian at 2139, 673 (493 m)
+  aabpara: Aabpara at 3680, -2405 (508 m)
+  centaurus: The Centaurus at 322, -1358 (509 m)
+== write ==
+  104 tile files
+  manifest.json written (2760728 bytes)
+record written: {'buildings': 298, 'roadSegments': 160, 'trees': 135700, 'waterBodies': 1, 'tiles': 104}
+process stage complete
+origin {'lat': 33.6937, 'lon': 73.0468} -> UTM 318967.8, 3729907.1
+== terrain ==
+  DEM N33E073: 3601x3601
+play bounds local metres: {'minX': -1900, 'minZ': -7600, 'maxX': 5700, 'maxZ': 4750}
+  terrain grid 347x563 @ 22.0 m: 463..771 m
+  terrain grid 218x220 @ 90.0 m: 463..771 m
+== openstreetmap ==
+  (missing osm-boundary.json)
+tile grid 8 x 13 @ 950 m
+== water ==
+  1 water polygons
+== buildings ==
+  298 footprints
+  placed 298 footprints in tiles
+== roads ==
+  160 clipped road segments, 39 km
+== vegetation ==
+  3 land-cover polygons
+  135725 tree positions
+== landmarks ==
+  faisal-mosque: Faisal Mosque at -805, -4009 (537 m)
+  pakistan-monument: Pakistan Monument at 1964, 115 (497 m)
+  daman-e-koh: Daman-e-Koh at 772, -6043 (665 m)
+  rawal-lake: Rawal Lake at 4413, 3044 (464 m)
+  blue-area: Jinnah Avenue at 2943, -2696 (511 m)
+  lake-view-park: Lake View Park at 3564, -1187 (498 m)
+  shakarparian: Shakarparian at 2139, 673 (493 m)
+  aabpara: Aabpara at 3680, -2405 (508 m)
+  centaurus: The Centaurus at 322, -1358 (509 m)
+== write ==
+  104 tile files
+  manifest.json written (17529 bytes)
+record written: {'buildings': 298, 'roadSegments': 160, 'trees': 135725, 'waterBodies': 1, 'tiles': 104}
+process stage complete
