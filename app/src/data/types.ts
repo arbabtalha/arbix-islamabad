@@ -1,0 +1,141 @@
+/**
+ * The contract between the offline geographic pipeline and the browser game.
+ *
+ * All horizontal coordinates are metres in a local right-handed frame:
+ *   +x = east, +z = south, y = up (metres above sea level, no vertical exaggeration).
+ * The pipeline writes these files; the game never invents geometry.
+ */
+
+export interface Origin {
+  lat: number;
+  lon: number;
+  epsg: number;
+}
+
+export interface Bounds {
+  minX: number;
+  minZ: number;
+  maxX: number;
+  maxZ: number;
+}
+
+export interface TerrainData {
+  /** Grid origin in local metres (west/north corner of the grid). */
+  originX: number;
+  originZ: number;
+  /** Cell size in metres. */
+  cell: number;
+  /** Vertices per row and per column. */
+  cols: number;
+  rows: number;
+  /** Row-major heights, row 0 is the northern edge. Metres above sea level. */
+  heights: number[];
+  minHeight: number;
+  maxHeight: number;
+}
+
+export type RoadKind =
+  | 'motorway'
+  | 'trunk'
+  | 'primary'
+  | 'secondary'
+  | 'tertiary'
+  | 'residential'
+  | 'service'
+  | 'path';
+
+export interface RoadSegment {
+  kind: RoadKind;
+  /** Width in metres, from OSM width/lanes or a documented class default. */
+  width: number;
+  name?: string;
+  /** Flat [x, z, x, z, ...] polyline, already clipped to the tile with overlap. */
+  points: number[];
+}
+
+export interface BuildingFeature {
+  /** Footprint ring(s): outer ring first, then holes, as flat [x, z, ...] arrays. */
+  rings: number[][];
+  height: number;
+  minHeight: number;
+  /** How the height was obtained — surfaced in the UI so estimates are never presented as measured. */
+  heightSource: 'tag:height' | 'tag:levels' | 'estimate:type' | 'estimate:context';
+  kind: string;
+  name?: string;
+}
+
+export interface WaterFeature {
+  rings: number[][];
+  /** Water surface height in metres above sea level. */
+  level: number;
+  kind: 'lake' | 'river' | 'canal' | 'pond';
+  name?: string;
+}
+
+export interface TreeFeature {
+  x: number;
+  z: number;
+  /** 0..1 deterministic variation handle for the renderer. */
+  variant: number;
+}
+
+export interface SurfaceFeature {
+  rings: number[][];
+  kind: 'park' | 'forest' | 'grass' | 'scrub' | 'pitch' | 'cemetery';
+  name?: string;
+}
+
+export interface TileData {
+  id: string;
+  index: { i: number; j: number };
+  bounds: Bounds;
+  roads: RoadSegment[];
+  buildings: BuildingFeature[];
+  water: WaterFeature[];
+  trees: TreeFeature[];
+  surfaces: SurfaceFeature[];
+}
+
+export interface LandmarkData {
+  id: string;
+  name: string;
+  kind: 'mosque' | 'monument' | 'viewpoint' | 'lake' | 'market' | 'government' | 'landmark';
+  lat: number;
+  lon: number;
+  x: number;
+  z: number;
+  /** Ground elevation at the landmark, metres above sea level. */
+  groundY: number;
+  /** Concise, source-grounded description. */
+  summary: string;
+  /** Citation label shown in the game's credits panel. */
+  source: string;
+  /** Optional real-world attributes used by the model builder. */
+  tags?: Record<string, string | number>;
+}
+
+export interface WorldManifest {
+  version: number;
+  generatedAt: string;
+  origin: Origin;
+  bounds: Bounds;
+  tileSize: number;
+  tiles: { id: string; i: number; j: number; bounds: Bounds; buildings: number; roads: number }[];
+  terrain: TerrainData;
+  /** A coarse terrain grid for the surrounding shell, used only for the horizon. */
+  context: TerrainData;
+  landmarks: LandmarkData[];
+  stats: {
+    buildings: number;
+    roadSegments: number;
+    trees: number;
+    waterBodies: number;
+    tiles: number;
+  };
+  sources: { name: string; url: string; license: string; usedFor: string }[];
+}
+
+export interface Vec2 {
+  x: number;
+  z: number;
+}

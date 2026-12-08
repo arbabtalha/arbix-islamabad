@@ -1,0 +1,84 @@
+name: Deploy to GitHub Pages
+
+# GitHub Pages project site for arbabtalha/arbix-islamabad.
+#
+# The published site is a static build of `app/` at the base path /arbix-islamabad/.
+# This workflow builds the site and publishes it. GitHub Pages for this repository is
+# configured (by the repository settings, not by this file) to serve the result.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies from the lockfile
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        working-directory: app
+        run: npm run typecheck
+
+      - name: Unit tests
+        working-directory: app
+        run: npm test
+
+      - name: Build the site
+        working-directory: app
+        env:
+          VITE_BASE: /arbix-islamabad/
+        run: npm run build
+
+      - name: Verify the build output
+        run: |
+          set -euo pipefail
+          test -f app/dist/index.html || { echo "index.html missing"; exit 1; }
+          test -f app/dist/data/manifest.json || { echo "world manifest missing — run the data workflow first"; exit 1; }
+          test -d app/dist/data/tiles || { echo "tiles missing"; exit 1; }
+          tiles=$(ls app/dist/data/tiles | wc -l)
+          echo "tiles published: $tiles"
+          # A project site must reference its assets under the repository base path.
+          grep -q '/arbix-islamabad/assets/' app/dist/index.html || {
+            echo "asset paths are not under /arbix-islamabad/ — base path is wrong"; exit 1;
+          }
+          du -sh app/dist
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

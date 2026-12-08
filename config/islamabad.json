@@ -1,0 +1,54 @@
+{
+  "$comment": "Coverage and generation configuration for Cipher Islamabad 3D. Every geographic value here is either an OSM relation id (resolved to real geometry by the pipeline) or a documented selection window. Nothing here is invented; see docs/DATA_SOURCES.md.",
+  "project": {
+    "name": "Cipher Islamabad 3D",
+    "originWgs84": { "lat": 33.6937, "lon": 73.0468 },
+    "$originNote": "Local metric origin (EPSG:32643 / UTM 43N). Chosen inside the playable area; the exact value is a rendering convenience, not a geographic fact."
+  },
+  "projection": {
+    "epsg": 32643,
+    "name": "WGS 84 / UTM zone 43N",
+    "units": "metre"
+  },
+  "coverage": {
+    "playArea": {
+      "kind": "bbox",
+      "west": 73.0120,
+      "south": 33.6480,
+      "east": 73.1250,
+      "north": 33.7180,
+      "$note": "Playable window: Margalla foothills north, Faisal Mosque / F-6 / F-7 / Blue Area centre, Rawal Lake south-east. Derived from OSM landmark positions, not from a guess at city limits."
+    },
+    "contextArea": {
+      "kind": "bbox",
+      "west": 72.9800,
+      "south": 33.6100,
+      "east": 73.1600,
+      "north": 33.7550,
+      "$note": "Surrounding terrain shell so the horizon is not a cliff at the play boundary."
+    },
+    "terrainClip": {
+      "kind": "osmRelation",
+      "id": 358002,
+      "name": "Islamabad Capital Territory",
+      "$note": "Fetched live from Overpass; dissolves the administrative boundary used to clip terrain and land cover."
+    }
+  },
+  "tiling": {
+    "tileSizeMetres": 750,
+    "lodDistancesMetres": [0, 420, 1200, 2600],
+    "maxVisibleTiles": 42
+  },
+  "terrain": {
+    "dem": {
+      "source": "SRTM 1 arc-second via AWS Open Data elevation-tiles-prod (skadi)",
+      "tilesNeeded": [],
+      "resampleMetres": 22,
+      "notes": "Two 1x1 degree HGT tiles cover the window; resampled to a regular local grid, no vertical exaggeration."
+    }
+  },
+  "quality": {
+    "levels": ["low", "medium", "high"],
+    "default": "auto"
+  }
+}

@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+app/node_modules/
+
+# build output
+app/dist/
+dist/
+
+# world pipeline: raw downloads are large and never committed
+data/raw/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+# tooling
+.DS_Store
+*.log
+tests/artifacts/
+google_drive/

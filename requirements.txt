@@ -1,0 +1,4 @@
+# Data pipeline only. The published game is static and needs none of this at runtime.
+numpy>=2.0
+shapely>=2.0
+pyproj>=3.6
