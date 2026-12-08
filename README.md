@@ -76,7 +76,7 @@ tile tree. About six minutes.
 What has actually been run:
 
 - `npm run typecheck`, `npm test` (20 tests, including three that assert every generated surface
-  faces `+Y`) and `python -m pytest tests/test_pipeline.py` (6 tests pinning the frame sign, the
+  faces `+Y`) and `python -m pytest tests/test_pipeline.py` (8 tests pinning the frame sign, the
   surface winding, multipolygon lake assembly and the landmark source labels) all pass.
 - `npm run build` passes locally and in CI.
 - The deploy workflow ran end to end from `main`: world built from the Geofabrik extract and SRTM,

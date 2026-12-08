@@ -138,3 +138,44 @@ def test_landmark_cards_carry_a_source_label():
     summaries = spec_block.count('"summary":')
     sources = spec_block.count('"source":')
     assert summaries == sources, f"{summaries} cards but only {sources} carry a source label"
+
+
+# ---------------------------------------------------------------------------
+# published tree consistency
+# ---------------------------------------------------------------------------
+
+def test_every_published_tile_is_in_the_manifest_and_vice_versa():
+    """
+    A stale tile from a previous layout is not in the manifest, so nothing loads it — but it is
+    still published, which makes the shipped tree disagree with its own manifest and wastes tens
+    of megabytes. The processor prunes them; this is the assertion that it worked.
+    """
+    import json
+
+    tiles_dir = ROOT / "app" / "public" / "data" / "tiles"
+    manifest_path = ROOT / "app" / "public" / "data" / "manifest.json"
+    if not tiles_dir.is_dir() or not manifest_path.is_file():
+        pytest.skip("published world not present in this checkout")
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    wanted = {t["id"] + ".json" for t in manifest["tiles"]}
+    present = {p.name for p in tiles_dir.glob("*.json")}
+
+    assert not (present - wanted), f"{len(present - wanted)} stale tiles are still published"
+    assert not (wanted - present), f"{len(wanted - present)} tiles named in the manifest are missing"
+
+
+def test_manifest_stats_are_self_consistent():
+    """The headline counts must match the manifest's own tile list, not a remembered number."""
+    import json
+
+    manifest_path = ROOT / "app" / "public" / "data" / "manifest.json"
+    if not manifest_path.is_file():
+        pytest.skip("published world not present in this checkout")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert manifest["stats"]["tiles"] == len(manifest["tiles"])
+    assert manifest["stats"]["buildings"] == sum(t["buildings"] for t in manifest["tiles"])
+    assert manifest["stats"]["roadSegments"] == sum(t["roads"] for t in manifest["tiles"])
+    assert len(manifest["landmarks"]) == 8
+    assert manifest["stats"]["roadLengthKm"] > 0
