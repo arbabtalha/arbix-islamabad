@@ -1,0 +1,8 @@
+status: failure
+date: Tue Dec  8 15:47:58 UTC 2026
+3.12.16 (main, Oct 26 2026, 02:50:49) [GCC 13.3.0]
+libs 2.5.5 2.2.0 3.8.0
+total 8
+drwxr-xr-x 2 runner runner 4096 Dec  8 15:47 .
+drwxr-xr-x 3 runner runner 4096 Dec  8 15:47 ..
+ls: cannot access 'app/public/data': No such file or directory
