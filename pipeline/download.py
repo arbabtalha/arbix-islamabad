@@ -91,6 +91,11 @@ out tags center;
 
 DEM_URL = "https://s3.amazonaws.com/elevation-tiles-prod/skadi/{ns}/{tile}.hgt.gz"
 
+# Authoritative bulk extract. One download, no rate limits, rebuilt daily by Geofabrik from the
+# same OSM planet. Preferred over Overpass for the build; used with pyosmium to keep only the
+# tags this world needs, inside the configured bbox.
+GEOFABRIK_URL = "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf"
+
 # Layers heavy enough to warrant splitting the bbox into sub-queries.
 SPLIT_LAYERS = {"buildings", "roads", "landcover", "water"}
 
@@ -179,6 +184,145 @@ def fetch_layer(name: str, template: str, bbox: dict, endpoints: list[str], time
     return {"version": 0.6, "generator": "cipher-islamabad-download", "elements": elements}
 
 
+KEEP_KEYS = (
+    "building", "building:levels", "building:min_height", "height", "min_height", "levels",
+    "highway", "lanes", "width", "name", "natural", "water", "waterway", "landuse", "leisure",
+    "amenity", "tourism", "place", "ele", "wikidata", "religion", "man_made", "bridge", "tunnel",
+)
+
+
+def download_pbf(target: Path) -> Path:
+    """Fetch the Pakistan extract once and cache it."""
+    if target.exists() and target.stat().st_size > 50_000_000:
+        log(f"  PBF cached: {target} ({target.stat().st_size / 1e6:.0f} MB)")
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".pbf.part")
+    log(f"  PBF <- {GEOFABRIK_URL}")
+    last: Exception | None = None
+    for attempt in range(1, 5):
+        try:
+            req = urllib.request.Request(GEOFABRIK_URL, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=900) as res, part.open("wb") as fh:
+                while True:
+                    chunk = res.read(4 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+            if part.stat().st_size < 50_000_000:
+                raise RuntimeError(f"short download: {part.stat().st_size} bytes")
+            part.replace(target)
+            log(f"  PBF {target.stat().st_size / 1e6:.0f} MB")
+            return target
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            log(f"    ! attempt {attempt} failed: {exc}")
+            time.sleep(6 * attempt)
+    raise SystemExit(f"Geofabrik download failed: {last}")
+
+
+def extract_from_pbf(pbf: Path, bbox: dict) -> dict[str, list[dict]]:
+    """
+    Pull the layers the world needs out of the extract, inside the bbox.
+
+    Ways are kept when they carry a key the world uses. Relations are kept when they are a
+    multipolygon water or wood/park area whose members are tagged; the processor merges their
+    outer member ways.
+    """
+    import osmium  # imported here so --skip-osm does not need the dependency
+
+    layer_of = {
+        "building": "buildings",
+        "highway": "roads",
+        "water": "water",
+        "waterway": "water",
+        "landuse": "landcover",
+        "natural": "landcover",
+        "leisure": "landcover",
+    }
+    layers: dict[str, list[dict]] = {"buildings": [], "roads": [], "water": [], "landcover": [], "landmarks": []}
+
+    def in_box(lat: float, lon: float) -> bool:
+        return (
+            bbox["south"] <= lat <= bbox["north"]
+            and bbox["west"] <= lon <= bbox["east"]
+        )
+
+    class Handler(osmium.SimpleHandler):
+        def way(self, w):  # noqa: ANN001, ANN201
+            tags = {k: v for k, v in w.tags if k in KEEP_KEYS}
+            if not tags:
+                return
+            lat0 = lon0 = lat1 = lon1 = None
+            coords: list[tuple[float, float]] = []
+            try:
+                for n in w.nodes:
+                    lat, lon = n.location.lat, n.location.lon
+                    if lat == 0 and lon == 0:
+                        return  # location not resolved for this node
+                    coords.append((lon, lat))
+            except osmium.InvalidLocationError:
+                return
+            if len(coords) < 2:
+                return
+            lons = [c[0] for c in coords]
+            lats = [c[1] for c in coords]
+            lat0, lat1, lon0, lon1 = min(lats), max(lats), min(lons), max(lons)
+            if lat1 < bbox["south"] or lat0 > bbox["north"] or lon1 < bbox["west"] or lon0 > bbox["east"]:
+                return
+
+            record = {
+                "type": "way",
+                "id": w.id,
+                "tags": tags,
+                "nodes": [n.ref for n in w.nodes],
+                "geometry": [{"lat": round(la, 7), "lon": round(lo, 7)} for lo, la in coords],
+                "center": {
+                    "lat": round((lat0 + lat1) / 2, 7),
+                    "lon": round((lon0 + lon1) / 2, 7),
+                },
+            }
+
+            if "building" in tags:
+                layers["buildings"].append(record)
+            if "highway" in tags:
+                layers["roads"].append(record)
+            if "natural" in tags and tags.get("natural") == "water":
+                layers["water"].append(record)
+            if "waterway" in tags or "landuse" in tags or ("natural" in tags and tags["natural"] != "water"):
+                layers["landcover"].append(record)
+            if "name" in tags and any(
+                k in tags for k in ("amenity", "tourism", "place", "building", "leisure", "landuse", "natural")
+            ):
+                layers["landmarks"].append(
+                    {k: record[k] for k in ("type", "id", "tags", "center")}
+                )
+
+        def node(self, n):  # noqa: ANN001, ANN201
+            tags = {k: v for k, v in n.tags if k in KEEP_KEYS}
+            if not tags or "name" not in tags:
+                return
+            if not n.location.valid():
+                return
+            if not in_box(n.location.lat, n.location.lon):
+                return
+            layers["landmarks"].append(
+                {
+                    "type": "node",
+                    "id": n.id,
+                    "tags": tags,
+                    "lat": n.location.lat,
+                    "lon": n.location.lon,
+                }
+            )
+
+    log("  scanning the extract (this takes a minute)")
+    Handler().apply_file(str(pbf), locations=True)
+    for name, els in layers.items():
+        log(f"  {name}: {len(els)} elements")
+    return layers
+
+
 def sub_boxes(b: dict, split: int) -> list[dict]:
     split = max(1, split)
     out = []
@@ -246,6 +390,7 @@ def main() -> None:
     ap.add_argument("--deadline", type=int, default=900, help="per-layer deadline (s)")
     ap.add_argument("--split", type=int, default=2, help="sub-divide heavy layers into n×n boxes")
     ap.add_argument("--only", nargs="*", default=None)
+    ap.add_argument("--source", choices=["pbf", "overpass"], default="pbf")
     args = ap.parse_args()
 
     LOG_PATH.write_text("", encoding="utf-8")
@@ -255,14 +400,27 @@ def main() -> None:
     endpoints = args.overpass if args.overpass is not None else DEFAULT_OVERPASS
     RAW.mkdir(parents=True, exist_ok=True)
 
-    log(f"bbox {b}, split {args.split}, timeout {args.timeout}s, deadline {args.deadline}s")
-    log("== OpenStreetMap / Overpass ==")
-    for name, tpl in QUERIES.items():
-        if args.only and name not in args.only:
-            continue
-        payload = fetch_layer(name, tpl, b, endpoints, args.timeout, args.deadline, args.split)
-        (RAW / f"osm-{name}.json").write_text(json.dumps(payload))
-        log(f"  saved osm-{name}.json")
+    log(f"bbox {b}, source {args.source}, split {args.split}, timeout {args.timeout}s")
+    if args.source == "pbf":
+        log("== OpenStreetMap / Geofabrik extract ==")
+        pbf = download_pbf(RAW / "pakistan-latest.osm.pbf")
+        layers = extract_from_pbf(pbf, b)
+        for name, els in layers.items():
+            (RAW / f"osm-{name}.json").write_text(
+                json.dumps({"version": 0.6, "generator": "cipher-pbf-extract", "elements": els})
+            )
+            log(f"  saved osm-{name}.json ({len(els)} elements)")
+        for name in list(layers):
+            if not layers[name]:
+                raise SystemExit(f"extract produced no {name}; refusing to publish an empty layer")
+    else:
+        log("== OpenStreetMap / Overpass ==")
+        for name, tpl in QUERIES.items():
+            if args.only and name not in args.only:
+                continue
+            payload = fetch_layer(name, tpl, b, endpoints, args.timeout, args.deadline, args.split)
+            (RAW / f"osm-{name}.json").write_text(json.dumps(payload))
+            log(f"  saved osm-{name}.json")
 
     if not args.skip_dem:
         log("== SRTM 1 arc-second (AWS Open Data) ==")

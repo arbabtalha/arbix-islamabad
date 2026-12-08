@@ -56,24 +56,26 @@ jobs:
           set -x
           python -m pip --version
           python -m pip install --upgrade pip 2>&1 | tail -5
-          python -m pip install numpy shapely pyproj 2>&1 | tail -20
-          python -c "import numpy, shapely, pyproj; print(numpy.__version__, shapely.__version__, pyproj.__version__)"
+          python -m pip install numpy shapely pyproj osmium 2>&1 | tail -20
+          python -c "import numpy, shapely, pyproj, osmium; print(numpy.__version__, shapely.__version__, pyproj.__version__, osmium.__file__)"
 
       - name: Cache raw source data
         uses: actions/cache@v4
         with:
-          path: data/raw
+          path: |
+            data/raw/dem
+            data/raw/pakistan-latest.osm.pbf
           key: raw-${{ github.run_id }}
           restore-keys: |
             raw-
 
       - name: Download sources
         if: ${{ inputs.rebuild_dem_only != true }}
-        run: python3 pipeline/download.py --config config/islamabad.json --split 2 --deadline 900
+        run: python3 pipeline/download.py --config config/islamabad.json --source pbf
 
       - name: Refresh terrain only
         if: ${{ inputs.rebuild_dem_only == true }}
-        run: python3 pipeline/download.py --config config/islamabad.json --only none --skip-dem
+        run: python3 pipeline/download.py --config config/islamabad.json --source pbf --only none --skip-dem
 
       - name: Process into browser tiles
         run: python3 pipeline/process.py --config config/islamabad.json

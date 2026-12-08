@@ -597,15 +597,17 @@ def main() -> None:
     # ---- water first: everything else avoids it ----
     log("== water ==")
     water_polys: list[tuple[Polygon, str, str | None]] = []
+    seen_water_ids: set[int] = set()
     for way in osm_ways.values():
         tags = way.get("tags", {})
         kind = None
-        if tags.get("natural") == "water" or tags.get("landuse") == "reservoir":
+        if tags.get("natural") == "water" or tags.get("landuse") in ("reservoir", "basin"):
             kind = "lake"
         elif tags.get("waterway") in ("river", "canal", "stream"):
             kind = "river"
-        if not kind:
+        if not kind or way.get("id") in seen_water_ids:
             continue
+        seen_water_ids.add(way.get("id"))
         poly = way_local_polygon(way)
         if poly is None:
             continue
@@ -726,6 +728,8 @@ def main() -> None:
     surface_polys: list[tuple[Polygon, str]] = []
     for way in osm_ways.values():
         tags = way.get("tags", {})
+        if tags.get("natural") == "water" or tags.get("landuse") in ("reservoir", "basin"):
+            continue
         kind = None
         if tags.get("landuse") == "forest" or tags.get("natural") == "wood":
             kind = "forest"
