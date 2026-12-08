@@ -22,7 +22,7 @@ Date checked: 8 December 2026.
 | **Authentication** | None for the volumes used. Overpass is public and rate-limited per IP. |
 | **Rate limits** | Geofabrik asks for polite use; one 159 MB download per build, cached between runs. Under the Overpass fallback the pipeline issues five bounded queries with three retries and exponential backoff. |
 | **Coverage** | The context box in `config/islamabad.json`: 72.96–73.20° E, 33.61–33.80° N. The playable window inside it is 73.018–73.148° E, 33.676–33.760° N. |
-| **Integrated and tested** | Yes. Counts per build are recorded in `data/manifests/world.json` and reported in the workflow summary. The last verified build placed 5,010 footprints, 36,335 road segments, 130 water bodies and 95,543 trees in 154 tiles. |
+| **Integrated and tested** | Yes. Counts per build are recorded in `data/manifests/world.json` and reported in the workflow summary. The last verified build placed 5,010 footprints, 36,335 road segments carrying 1,539 km of centreline, 130 water bodies and 95,573 trees in 154 tiles. |
 | **Known gap** | Large lakes in OSM are multipolygon *relations* whose outer ways carry no tags. The extractor keeps those member ways explicitly and assembles the relation; without that step every sizable lake in the city disappears, which is a bug this project shipped once and now guards with a log line and `tests/test_pipeline.py`. |
 
 ### What OSM does not tell us, and what we do instead
