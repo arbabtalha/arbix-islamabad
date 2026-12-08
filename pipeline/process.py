@@ -1159,6 +1159,18 @@ def main() -> None:
         },
         "sources": SOURCES,
     }
+    # Prune tiles left over from a previous layout (a wider window, a different tile size).
+    # They are not in the manifest, so nothing loads them, but shipping them wastes tens of
+    # megabytes and makes the published tree disagree with its own manifest.
+    keep = {f"{t['id']}.json" for t in tile_index}
+    pruned = 0
+    for path in TILES.glob("*.json"):
+        if path.name not in keep:
+            path.unlink()
+            pruned += 1
+    if pruned:
+        log(f"  pruned {pruned} tiles that are no longer part of the world")
+
     (OUT / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
     log(f"  manifest.json written ({len(json.dumps(manifest))} bytes)")
 
