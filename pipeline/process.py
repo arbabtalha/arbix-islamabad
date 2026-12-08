@@ -215,8 +215,16 @@ SOURCES = [
 ]
 
 
+LOG_PATH = ROOT / "pipeline-output.txt"
+
+
 def log(msg: str) -> None:
     print(msg, flush=True)
+    try:
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(msg + "\n")
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -992,4 +1000,11 @@ def count_height_sources(tiles: dict) -> dict:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        log("PROCESS FAILED\n" + traceback.format_exc())
+        raise
