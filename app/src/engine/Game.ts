@@ -279,6 +279,8 @@ export class Game {
       void camDist;
     }
 
+    this.tiles?.tick(this.clock.elapsedTime);
+
     this.renderer.render(this.scene, this.camera);
 
     this.onFrame?.({

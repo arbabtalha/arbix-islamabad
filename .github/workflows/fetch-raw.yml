@@ -1,0 +1,36 @@
+name: fetch-raw
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/10167ace-arbix-islamabad]
+    paths: ['.github/workflows/fetch-raw.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install osmium numpy shapely pyproj
+      - run: python3 pipeline/download.py --config config/islamabad.json --source pbf --skip-dem
+      - run: gzip -c data/raw/dem/*.hgt > /dev/null 2>&1 || true
+      - name: Download DEM tiles
+        run: |
+          mkdir -p data/raw/dem
+          for t in N33E072 N33E073; do
+            curl -sSL --max-time 300 "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N33/$t.hgt.gz" -o /tmp/$t.hgt.gz
+            gunzip -c /tmp/$t.hgt.gz > data/raw/dem/$t.hgt
+            ls -la data/raw/dem/$t.hgt
+          done
+      - name: Commit raw sources to a scratch branch
+        run: |
+          git config user.name raw-bot
+          git config user.email raw-bot@users.noreply.github.com
+          git checkout -b raw-sources-${{ github.run_id }}
+          git add -f data/raw
+          git commit -m "chore: raw sources snapshot"
+          git push origin HEAD:raw-sources-${{ github.run_id }}

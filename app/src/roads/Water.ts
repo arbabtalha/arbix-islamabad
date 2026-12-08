@@ -17,13 +17,18 @@ export const WATER_COLORS = {
   sky: new THREE.Color('#9db3bd'),
 };
 
+export interface WaterLayer {
+  group: THREE.Group;
+  tick: (t: number) => void;
+}
+
 export function buildWater(
   features: WaterFeature[],
   opts: { quality: 'low' | 'medium' | 'high' },
-): THREE.Group {
+): WaterLayer {
   const group = new THREE.Group();
   group.name = 'water';
-  if (!features.length) return group;
+  if (!features.length) return { group, tick: () => undefined };
 
   const positions: number[] = [];
   const normals: number[] = [];
@@ -44,7 +49,7 @@ export function buildWater(
     }
   }
 
-  if (!positions.length) return group;
+  if (!positions.length) return { group, tick: () => undefined };
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -54,15 +59,39 @@ export function buildWater(
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.16,
-    metalness: 0.1,
+    roughness: 0.12,
+    metalness: 0.35,
     transparent: true,
-    opacity: 0.92,
-    envMapIntensity: 0.8,
+    opacity: 0.94,
+    envMapIntensity: 1,
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
   });
+  // A slow, world-space normal wobble: the shoreline stays exact, only the shading moves.
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+      .replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nuniform float uTime;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         float r1 = sin(vWorldPos.x * 0.32 + uTime * 0.9) * cos(vWorldPos.z * 0.27 - uTime * 0.7);
+         float r2 = sin(vWorldPos.x * 0.09 - uTime * 0.35) * cos(vWorldPos.z * 0.11 + uTime * 0.4);
+         normal = normalize(normal + vec3(r1 * 0.055, 0.0, r2 * 0.055));`,
+      );
+    mat.userData.shader = shader;
+  };
+  mat.userData.tick = (t: number) => {
+    const sh = mat.userData.shader as { uniforms: { uTime: { value: number } } } | undefined;
+    if (sh) sh.uniforms.uTime.value = t;
+  };
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -82,5 +111,11 @@ export function buildWater(
     group.add(sheen);
   }
 
-  return group;
+  const tick = mat.userData.tick as (t: number) => void;
+  return {
+    group,
+    tick: (t: number) => {
+      if (opts.quality !== 'low') tick(t);
+    },
+  };
 }

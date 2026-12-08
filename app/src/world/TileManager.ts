@@ -24,6 +24,7 @@ export interface TileRuntime {
   buildings: THREE.Group | null;
   roads: THREE.Group | null;
   water: THREE.Group | null;
+  waterTick: ((t: number) => void) | null;
   trees: THREE.Group | null;
   loadedAt: number;
   lastSeen: number;
@@ -117,7 +118,8 @@ export class TileManager {
       const roads = buildRoadNetwork(data.roads, this.sampler).group;
       group.add(roads);
 
-      const water = buildWater(data.water, { quality: this.quality.level });
+      const waterLayer = buildWater(data.water, { quality: this.quality.level });
+      const water = waterLayer.group;
       group.add(water);
 
       const trees = buildTreeField(data.trees, this.sampler, this.quality.treeDensity);
@@ -130,6 +132,7 @@ export class TileManager {
         buildings,
         roads,
         water,
+        waterTick: waterLayer.tick,
         trees,
         loadedAt: performance.now(),
         lastSeen: performance.now(),
@@ -163,6 +166,11 @@ export class TileManager {
 
   get revision(): number {
     return this.tiles.size;
+  }
+
+  /** Animate any time-varying surfaces (water ripple). */
+  tick(timeSeconds: number): void {
+    for (const t of this.tiles.values()) t.waterTick?.(timeSeconds);
   }
 
   /** Drop everything and rebuild — used when the quality tier changes. */

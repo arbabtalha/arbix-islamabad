@@ -49,7 +49,11 @@ export function buildTreeField(
   group.name = 'vegetation';
   if (!trees.length) return group;
 
-  const step = Math.max(1, Math.round(1 / Math.max(0.05, density)));
+  // A 750 m tile can hold several thousand mapped trees; draw a stable, evenly spaced subset
+  // so the count per tile stays inside the budget at every quality tier.
+  const cap = 1400;
+  const stride = Math.max(1, Math.ceil(trees.length / cap));
+  const step = stride * Math.max(1, Math.round(1 / Math.max(0.05, density)));
   const selected: TreeFeature[] = [];
   for (let i = 0; i < trees.length; i += step) selected.push(trees[i]);
   if (!selected.length) return group;

@@ -58,8 +58,11 @@ export class TerrainMesh {
       c.lerp(GROUND_COLORS.rock, THREE.MathUtils.smoothstep(slope, 26, 52));
       c.lerp(GROUND_COLORS.sand, THREE.MathUtils.smoothstep(slope, 58, 76) * 0.5);
 
-      // Low-frequency tonal break-up, deterministic from position.
-      const n = hash2(x * 0.012, z * 0.012) * 0.16 - 0.08;
+      // Two-scale tonal break-up, deterministic from position: broad patches, then a fine
+      // grain roughly the size of a car, which keeps the ground from washing out up close.
+      const broad = hash2(x * 0.012, z * 0.012) * 0.16 - 0.08;
+      const grain = (hash2(x * 0.42, z * 0.42) - 0.5) * 0.055;
+      const n = broad + grain;
       colors[idx * 3] = THREE.MathUtils.clamp(c.r + n, 0, 1);
       colors[idx * 3 + 1] = THREE.MathUtils.clamp(c.g + n, 0, 1);
       colors[idx * 3 + 2] = THREE.MathUtils.clamp(c.b + n * 0.8, 0, 1);

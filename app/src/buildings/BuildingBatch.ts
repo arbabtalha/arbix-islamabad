@@ -93,7 +93,7 @@ export function buildBuildingBatch(
   sampler: TerrainSampler,
   opts: { maxTriangles?: number } = {},
 ): BuildingBatchResult {
-  const maxTriangles = opts.maxTriangles ?? 220_000;
+  const maxTriangles = opts.maxTriangles ?? 420_000;
   const positions: number[] = [];
   const colors: number[] = [];
   const normals: number[] = [];
@@ -162,8 +162,25 @@ export function buildBuildingBatch(
           // inner courtyard walls read darker
           col.multiplyScalar(0.78);
         }
-        pushTri(x1, bottomY, z1, x2, bottomY, z2, x2, topY, z2, col, false);
-        pushTri(x1, bottomY, z1, x2, topY, z2, x1, topY, z1, col, false);
+        // Storey bands: the wall is split into floor-height strips, each alternating a few
+        // percent of shade, which reads as floor slabs at walking distance without any
+        // invented window geometry or texture.
+        const wallHeight = topY - bottomY;
+        const floors = Math.max(1, Math.min(28, Math.round(wallHeight / 3.2)));
+        const step = wallHeight / floors;
+        for (let f = 0; f < floors; f++) {
+          const y0 = bottomY + f * step;
+          const y1 = y0 + step;
+          const band = f % 2 === 0 ? 1.0 : 0.945;
+          const slab = f === 0 ? 0.92 : band;
+          const c2 = col.clone().multiplyScalar(slab);
+          // a hairline of darkening at each slab edge
+          const edge = Math.min(0.12, step * 0.06);
+          pushTri(x1, y0, z1, x2, y0, z2, x2, y0 + edge, z2, c2.clone().multiplyScalar(0.88), false);
+          pushTri(x1, y0, z1, x2, y0 + edge, z2, x1, y0 + edge, z1, c2.clone().multiplyScalar(0.88), false);
+          pushTri(x1, y0 + edge, z1, x2, y0 + edge, z2, x2, y1, z2, c2, false);
+          pushTri(x1, y0 + edge, z1, x2, y1, z2, x1, y1, z1, c2, false);
+        }
       }
     }
 
