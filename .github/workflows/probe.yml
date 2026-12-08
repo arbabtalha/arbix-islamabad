@@ -1,0 +1,49 @@
+name: probe
+on:
+  push:
+    branches: [arena/10167ace-arbix-islamabad]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Overpass POST probes
+        run: |
+          set +e
+          for ep in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter https://overpass.private.coffee/api/interpreter; do
+            code=$(curl -s -o /tmp/out.json -w "%{http_code}" --max-time 90 -X POST "$ep" --data-urlencode 'data=[out:json][timeout:60];way(33.7290,73.0360,33.7320,73.0400)["building"];out ids;')
+            echo "OVERPASS $ep => HTTP $code, $(wc -c </tmp/out.json) bytes"
+            head -c 200 /tmp/out.json; echo
+          done
+      - name: DEM probes
+        run: |
+          set +e
+          for u in \
+            "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N33/N33E073.hgt.gz" \
+            "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N33_00_E073_00_DEM/Copernicus_DSM_COG_10_N33_00_E073_00_DEM.tif" \
+            "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/721/463.png"; do
+            echo -n "DEM $u => "; curl -s -o /tmp/f -w "HTTP %{http_code} %{size_download} bytes\n" --max-time 120 "$u"
+          done
+      - name: Other data probes
+        run: |
+          set +e
+          for u in \
+            "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson" \
+            "https://www.geoboundaries.org/api/current/gbOpen/PAK/ADM2/" \
+            "https://api.github.com/rate_limit"; do
+            echo -n "SRC $u => "; curl -s -o /tmp/g -w "HTTP %{http_code} %{size_download} bytes\n" --max-time 90 "$u"
+          done
+      - name: Repo permissions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/arbabtalha/arbix-islamabad | python3 -c "import json,sys; d=json.load(sys.stdin); print('PERMS', d.get('permissions'))"
+      - name: Python geo libs
+        run: |
+          python3 -V
+          python3 -m pip install --quiet shapely pyproj numpy 2>&1 | tail -2
+          python3 -c "import shapely, pyproj, numpy; print('shapely', shapely.__version__, 'pyproj', pyproj.__version__, 'numpy', numpy.__version__)"
