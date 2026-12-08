@@ -14,15 +14,16 @@ Date checked: 8 December 2026.
 | --- | --- |
 | **Official site** | https://www.openstreetmap.org |
 | **Documentation** | https://wiki.openstreetmap.org/wiki/Overpass_API |
-| **Endpoint used** | `https://overpass-api.de/api/interpreter` (fallbacks: `overpass.kumi.systems`, `overpass.private.coffee`) |
+| **Endpoint used** | `https://download.geofabrik.de/asia/pakistan-latest.osm.pbf` (Geofabrik daily extract of OSM, 159 MB, read with `pyosmium`). An Overpass path exists in `pipeline/download.py --source overpass`, but the public instance returned HTTP 502 for the road query repeatedly during development, so the extract is the default. |
 | **Data provided** | building footprints and tags, road centrelines with `highway` class, water bodies and waterways, land cover (forest, scrub, park, grass, cemetery, pitch), landmark positions |
 | **Licence** | Open Database Licence 1.0 (ODbL) — https://opendatacommons.org/licenses/odbl/1-0/ |
 | **Attribution** | "© OpenStreetMap contributors" — shown in the game's About panel and in this repository |
 | **Share-alike** | The derived database (the tile files in `app/public/data`) is offered under the ODbL. Redistribution is permitted with attribution. |
 | **Authentication** | None for the volumes used. Overpass is public and rate-limited per IP. |
-| **Rate limits** | Fair use. The pipeline issues five queries per build, each bounded by a bbox and a 180-second server timeout, with three retries and exponential backoff. The monthly scheduled build touches the service once. |
-| **Coverage** | The bounding box in `config/islamabad.json`: 72.98–73.16° E, 33.61–33.755° N. |
-| **Integrated and tested** | Yes. Counts per build are recorded in `data/manifests/world.json` and reported in the workflow summary. |
+| **Rate limits** | Geofabrik asks for polite use; one 159 MB download per build, cached between runs. Under the Overpass fallback the pipeline issues five bounded queries with three retries and exponential backoff. |
+| **Coverage** | The context box in `config/islamabad.json`: 72.96–73.20° E, 33.61–33.80° N. The playable window inside it is 73.018–73.148° E, 33.676–33.760° N. |
+| **Integrated and tested** | Yes. Counts per build are recorded in `data/manifests/world.json` and reported in the workflow summary. The last verified build placed 5,010 footprints, 36,335 road segments, 130 water bodies and 95,543 trees in 154 tiles. |
+| **Known gap** | Large lakes in OSM are multipolygon *relations* whose outer ways carry no tags. The extractor keeps those member ways explicitly and assembles the relation; without that step every sizable lake in the city disappears, which is a bug this project shipped once and now guards with a log line and `tests/test_pipeline.py`. |
 
 ### What OSM does not tell us, and what we do instead
 
@@ -31,7 +32,7 @@ Date checked: 8 December 2026.
 | Building height | `height` tag → `building:levels` × 3.2 m → type default from the table in `pipeline/process.py`. Each building stores which rule fired, and the count per rule is in the build record. |
 | Road width | `width` tag → `lanes` × 3.35 m → class default from the same file. |
 | Roof shape | Flat roofs. OSM `roof:shape` is not used for geometry, so no roof is invented. |
-| Water surface elevation | Median of the SRTM elevation sampled along the mapped shoreline, minus 0.4 m, clamped below the lowest ground inside the polygon. |
+| Water surface elevation | Median of the SRTM elevation sampled along the mapped shoreline at ~25 m spacing, minus 0.4 m, clamped so the surface never sits above the ground inside the body. For rivers the shoreline median is kept without that clamp. |
 | Building interiors, balconies, individual windows | Not modelled. Facades are a material response, not per-window geometry. |
 
 ---
@@ -48,7 +49,7 @@ Date checked: 8 December 2026.
 | **Authentication** | None. Anonymous HTTPS. |
 | **Limits** | Two tiles are downloaded per build, about 13 MB each compressed. Cached between builds. |
 | **Coverage** | N33 E073 covers the whole window; N33 E072 is fetched for the western margin. |
-| **Vertical datum** | EGM96 geoid heights, metres above sea level. |
+| **Vertical datum** | EGM96 geoid heights, metres above sea level. The pipeline subtracts a 50.2 m geoid undulation for Islamabad (`GEOID_UNDULATION_M`) so a height in the HUD matches the published elevation of the place. |
 | **Integrated and tested** | Yes. The terrain grid is 22 m and the relief across the window is recorded in the build record. |
 
 ### Projection

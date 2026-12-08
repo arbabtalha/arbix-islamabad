@@ -27,7 +27,6 @@ Once in the world, `Esc` opens the pause menu with settings, controls and the la
 | mouse | look (pointer lock) |
 | `Shift` | run (walk) / boost (fly) |
 | `Space` | jump (walk) / rise (fly) |
-| `Ctrl` or `C` | descend (fly) |
 | `E` | inspect what you are looking at |
 | `M` | toggle the map |
 | `F` | switch between walking and flying |
@@ -42,7 +41,8 @@ On a phone or tablet the controls appear automatically:
 
 - **left thumb** — a virtual stick for movement
 - **drag anywhere else** — look
-- **dedicated buttons** — run, jump, rise/descend, and mode switch
+- **dedicated buttons** — jump, run, inspect (`E`), and a wide **Walk / Fly** switch under the
+  cluster whose label always names the mode you will switch to
 
 The HUD is laid out to stay clear of thumbs, and the render scale drops so the frame rate holds.
 
