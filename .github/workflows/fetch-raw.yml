@@ -30,7 +30,7 @@ jobs:
         run: |
           git config user.name raw-bot
           git config user.email raw-bot@users.noreply.github.com
-          git add -f data/raw
+          git add -f data/raw/osm-buildings.json data/raw/osm-roads.json data/raw/osm-water.json data/raw/osm-landcover.json data/raw/osm-landmarks.json data/raw/dem
           git commit -m "chore: raw sources snapshot" || true
           git push origin HEAD:refs/heads/raw-sources-${{ github.run_id }} || {
             git config http.postBuffer 524288000
