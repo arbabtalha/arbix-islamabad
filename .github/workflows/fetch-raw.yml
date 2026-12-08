@@ -4,6 +4,7 @@ on:
   push:
     branches: [arena/10167ace-arbix-islamabad]
     paths: ['.github/workflows/fetch-raw.yml']
+  # bump: re-extract with multipolygon relations
 permissions:
   contents: write
 jobs:
