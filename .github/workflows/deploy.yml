@@ -166,8 +166,15 @@ jobs:
           grep -q '"tiles"' <<<"$manifest" || { echo "live manifest is not the expected JSON"; exit 1; }
 
           index=$(curl -s --retry 3 "$base/")
-          asset=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' <<<"$index" | head -1)
-          test -n "$asset" || { echo "live index.html has no hashed entry bundle"; exit 1; }
+          # Plain grep, no backslash: in a single-quoted string a literal `\.` reaches grep as
+          # an escaped backslash followed by any character, which matches nothing. That is how
+          # this check first failed, with the site perfectly healthy.
+          asset=$(printf '%s' "$index" | grep -o 'assets/index-[A-Za-z0-9_-]*[.]js' | head -1)
+          if [ -z "$asset" ]; then
+            echo "live index.html has no hashed entry bundle; first 400 bytes serve was:"
+            printf '%s' "$index" | head -c 400
+            exit 1
+          fi
           code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$base/$asset")
           test "$code" = "200" || { echo "live bundle $asset returned $code"; exit 1; }
           echo "live site OK: $asset"
