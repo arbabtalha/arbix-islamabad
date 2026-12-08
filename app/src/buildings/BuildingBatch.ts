@@ -30,20 +30,31 @@ function buildingTint(seed: number): THREE.Color {
 }
 
 /** Fan-triangulate a simple polygon (footprints from OSM are simple after the pipeline's cleanup). */
+/**
+ * Ear-clip a footprint ring into triangles.
+ *
+ * Contract: every returned triangle is counter-clockwise **seen from +Y** in world space,
+ * so a horizontal surface built from them faces up under default front-face culling.
+ *
+ * Two handedness traps are handled here, because they silently erase geometry:
+ *  1. OSM does not guarantee ring direction, and the ear-clipper below only works on a ring
+ *     that is counter-clockwise in the (x, z) plane — so it is normalised first.
+ *  2. A triangle that is counter-clockwise in (x, z) has a *downward* world normal, because
+ *     +z points south here. Every output triangle is therefore reversed once at the end.
+ */
 export function triangulateRing(ring: number[]): number[] {
   const n = ring.length / 2;
   if (n < 3) return [];
-  const out: number[] = [];
-  if (n === 3) return [0, 1, 2];
-  // ear clipping
-  const idx: number[] = [];
-  for (let k = 0; k < n; k++) idx.push(k);
-  const area2 = (a: number, b: number, c: number): number => {
-    const ax = ring[a * 2], az = ring[a * 2 + 1];
-    const bx = ring[b * 2], bz = ring[b * 2 + 1];
-    const cx = ring[c * 2], cz = ring[c * 2 + 1];
-    return (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
-  };
+
+  // Work with the ring in (x, z)-counter-clockwise order, remembering the original indices.
+  const order: number[] = [];
+  for (let k = 0; k < n; k++) order.push(k);
+  if (ringArea(ring) < 0) order.reverse();
+  const at = (v: number): number => ring[v * 2];
+  const az = (v: number): number => ring[v * 2 + 1];
+
+  const area2 = (a: number, b: number, c: number): number =>
+    (at(b) - at(a)) * (az(c) - az(a)) - (az(b) - az(a)) * (at(c) - at(a));
   const pointInTri = (p: number, a: number, b: number, c: number): boolean => {
     const d1 = area2(p, a, b);
     const d2 = area2(p, b, c);
@@ -52,6 +63,9 @@ export function triangulateRing(ring: number[]): number[] {
     const pos = d1 > 0 || d2 > 0 || d3 > 0;
     return !(neg && pos);
   };
+
+  const idx = order.slice();
+  const out: number[] = [];
   let guard = 0;
   while (idx.length > 3 && guard++ < n * n) {
     let clipped = false;
@@ -74,6 +88,14 @@ export function triangulateRing(ring: number[]): number[] {
     if (!clipped) break;
   }
   if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+  else if (idx.length > 3) return []; // degenerate polygon: skip rather than emit garbage
+
+  // (x, z)-counter-clockwise is downward in world space; swap two corners of each triangle.
+  for (let t = 0; t < out.length; t += 3) {
+    const tmp = out[t + 1];
+    out[t + 1] = out[t + 2];
+    out[t + 2] = tmp;
+  }
   return out;
 }
 
@@ -193,7 +215,8 @@ export function buildBuildingBatch(
         outer[a * 2], topY, outer[a * 2 + 1],
         outer[bb * 2], topY, outer[bb * 2 + 1],
         outer[cc * 2], topY, outer[cc * 2 + 1],
-        roofColor, clockwise,
+        roofColor,
+        false, // triangulateRing already returns +Y-facing triangles
       );
     }
   }

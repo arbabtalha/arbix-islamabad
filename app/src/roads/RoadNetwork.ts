@@ -65,9 +65,11 @@ export function buildRoadNetwork(
       const cy = sampler.heightAt(cx, cz) + LIFT;
       const dy = sampler.heightAt(dxp, dzp) + LIFT;
 
+      // Counter-clockwise seen from above; the normals below are +Y, so the winding must
+      // agree with them or front-face culling removes every ribbon.
       const quad: number[][] = [
-        [ax, ay, az], [cx, cy, cz], [bx, by, bz],
-        [ax, ay, az], [dxp, dy, dzp], [cx, cy, cz],
+        [ax, ay, az], [bx, by, bz], [cx, cy, cz],
+        [ax, ay, az], [cx, cy, cz], [dxp, dy, dzp],
       ];
       for (const v of quad) {
         bucket.positions.push(v[0], v[1], v[2]);

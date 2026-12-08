@@ -54,7 +54,10 @@ export interface RoadSegment {
 }
 
 export interface BuildingFeature {
-  /** Footprint ring(s): outer ring first, then holes, as flat [x, z, ...] arrays. */
+  /**
+   * One footprint: `rings[0]` is the outer ring, any later entries are holes (courtyards).
+   * Each ring is a flat [x, z, x, z, ...] array in local metres.
+   */
   rings: number[][];
   height: number;
   minHeight: number;

@@ -188,6 +188,7 @@ KEEP_KEYS = (
     "building", "building:levels", "building:min_height", "height", "min_height", "levels",
     "highway", "lanes", "width", "name", "natural", "water", "waterway", "landuse", "leisure",
     "amenity", "tourism", "place", "ele", "wikidata", "religion", "man_made", "bridge", "tunnel",
+    "type", "area", "covered", "intermittent", "reservoir_type",
 )
 
 
@@ -248,10 +249,36 @@ def extract_from_pbf(pbf: Path, bbox: dict) -> dict[str, list[dict]]:
             and bbox["west"] <= lon <= bbox["east"]
         )
 
+    # Multipolygon areas (every sizable lake in OSM is one) keep their geometry on untagged
+    # outer ways and their tags on the relation. Those ways must be kept by id or the lake
+    # arrives as a bag of untagged lines and the relation cannot be assembled.
+    member_way_ids: set[int] = set()
+
     class Handler(osmium.SimpleHandler):
+        def relation(self, r):  # noqa: ANN001, ANN201
+            tags = {k: v for k, v in r.tags if k in KEEP_KEYS}
+            outer = [
+                m.ref for m in r.members
+                if m.type == "w" and m.role == "outer"
+            ]
+            if not tags or not outer:
+                return
+            tags = dict(tags)
+            tags["type"] = r.tags.get("type", "multipolygon")
+            for ref in outer:
+                member_way_ids.add(ref)
+            layers["landmarks"].append(
+                {
+                    "type": "relation",
+                    "id": r.id,
+                    "tags": tags,
+                    "members": [{"type": "way", "ref": ref, "role": "outer"} for ref in outer],
+                }
+            )
+
         def way(self, w):  # noqa: ANN001, ANN201
             tags = {k: v for k, v in w.tags if k in KEEP_KEYS}
-            if not tags:
+            if not tags and w.id not in member_way_ids:
                 return
             lat0 = lon0 = lat1 = lon1 = None
             coords: list[tuple[float, float]] = []
@@ -316,7 +343,18 @@ def extract_from_pbf(pbf: Path, bbox: dict) -> dict[str, list[dict]]:
                 }
             )
 
-    log("  scanning the extract (this takes a minute)")
+    log("  scanning the extract for multipolygon members (first pass)")
+    Handler().apply_file(str(pbf), locations=True)
+    first = {k: list(v) for k, v in layers.items()}
+    # Second pass now that member_way_ids is known: rebuild from scratch so untagged outer
+    # ways are kept. Cheap enough (one file read) and keeps the handler simple.
+    layers = {k: [] for k in layers}
+    member_way_ids.clear()
+    for el in first["landmarks"]:
+        if el.get("type") == "relation":
+            for m in el.get("members", []):
+                member_way_ids.add(m["ref"])
+    log(f"  {len(member_way_ids)} multipolygon outer ways referenced")
     Handler().apply_file(str(pbf), locations=True)
     for name, els in layers.items():
         log(f"  {name}: {len(els)} elements")

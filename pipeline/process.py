@@ -48,6 +48,12 @@ MANIFESTS = ROOT / "data" / "manifests"
 # they are labelled as such in the game.
 # ---------------------------------------------------------------------------
 
+# Height of the EGM96 geoid above the WGS84 ellipsoid over Islamabad (N ≈ -50 m means the
+# geoid sits below the ellipsoid, so orthometric height = ellipsoidal − 50). Documented in
+# docs/DATA_SOURCES.md; a single value is used because it varies by under a metre across the
+# play window.
+GEOID_UNDULATION_M = 50.2
+
 FLOOR_HEIGHT_M = 3.2          # storey-to-storey for residential/commercial blocks
 DEFAULT_HEIGHT_BY_KIND = {    # used only when neither height nor levels is tagged
     "residential": 9.0,
@@ -127,75 +133,75 @@ ROAD_KIND_MAP = {
 LANDMARK_SPEC = [
     {
         "id": "faisal-mosque",
-        "match": ["faisal mosque", "shah faisal masjid", "faisal masjid"],
+        "names": ["faisal mosque", "shah faisal masjid", "faisal masjid", "shah faisal mosque"],
+        "kinds": ["place_of_worship"],
         "kind": "mosque",
         "name": "Faisal Mosque",
-        "summary": "Designed by Vedat Dalokay and completed in 1986, the prayer hall sits under a folded triangular shell with four minarets of about 88 m, facing Mecca.",
-        "source": "OpenStreetMap; dimensions from published architectural references",
+        "summary": "Designed by Vedat Dalokay and completed in 1986, its prayer hall sits under a folded triangular shell with four minarets of about 88 m, oriented toward Mecca.",
+        "source": "Position: OpenStreetMap. Form and dimensions: published architectural references.",
     },
     {
         "id": "pakistan-monument",
-        "match": ["pakistan monument"],
+        "names": ["pakistan monument", "monument of pakistan"],
+        "kinds": ["attraction", "monument", "memorial", "museum"],
         "kind": "monument",
         "name": "Pakistan Monument",
         "summary": "Four granite petals rising over a terrace on Shakarparian hill, one for each province, with a reflecting pool and a museum beneath the platform.",
-        "source": "OpenStreetMap; form from published descriptions of the monument",
+        "source": "Position: OpenStreetMap. Form: published descriptions of the monument.",
     },
     {
         "id": "daman-e-koh",
-        "match": ["daman-e-koh", "daman e koh"],
+        "names": ["daman-e-koh", "daman e koh", "damn-e-koh"],
+        "kinds": ["attraction", "viewpoint", "tourism"],
         "kind": "viewpoint",
         "name": "Daman-e-Koh",
-        "summary": "A terraced viewpoint in the Margalla Hills above the city, looking south over F-6, F-7 and Blue Area.",
-        "source": "OpenStreetMap",
+        "summary": "A terraced viewpoint about 240 m above the city floor in the Margalla Hills, looking south over F-6, F-7 and Blue Area.",
+        "source": "Position: OpenStreetMap. Elevation: SRTM at the mapped point.",
     },
     {
         "id": "rawal-lake",
-        "match": ["rawal lake", "rawal dam"],
+        "names": ["rawal lake", "rawal dam", "rawal lake reservoir"],
+        "kinds": ["water", "reservoir", "lake", "dam"],
         "kind": "lake",
         "name": "Rawal Lake",
-        "summary": "A reservoir on the Korang river, built in the early 1960s, that supplies the twin cities and holds the southern edge of the capital's green belt.",
-        "source": "OpenStreetMap; construction era from published water-supply records",
+        "summary": "A reservoir on the Korang river, built in the early 1960s, that supplies the twin cities and anchors the capital's southern green belt.",
+        "source": "Position and shoreline: OpenStreetMap. Surface level: SRTM at the mapped shoreline.",
     },
     {
         "id": "blue-area",
-        "match": ["blue area", "jinnah avenue"],
+        "names": ["blue area", "jinnah avenue", "blue area islamabad"],
+        "kinds": ["commercial", "neighbourhood", "retail", "office"],
         "kind": "market",
         "name": "Blue Area",
-        "summary": "The commercial spine along Jinnah Avenue, the widest and busiest business street in the capital, running east-west between the secretariat and Aabpara.",
-        "source": "OpenStreetMap",
-    },
-    {
-        "id": "lake-view-park",
-        "match": ["lake view park"],
-        "kind": "landmark",
-        "name": "Lake View Park",
-        "summary": "A public park on the western shore of Rawal Lake, with lawns, a bird aviary and a waterfront promenade.",
-        "source": "OpenStreetMap",
+        "summary": "The commercial spine along Jinnah Avenue, the capital's widest business street, running east-west between the secretariat and Aabpara.",
+        "source": "Position: OpenStreetMap.",
     },
     {
         "id": "shakarparian",
-        "match": ["shakarparian"],
+        "names": ["shakarparian", "shakar parian"],
+        "kinds": ["attraction", "park", "locality", "neighbourhood"],
         "kind": "landmark",
         "name": "Shakarparian",
         "summary": "The hill park at the southern edge of Blue Area that holds the Pakistan Monument, a rose garden and an open-air amphitheatre.",
-        "source": "OpenStreetMap",
+        "source": "Position: OpenStreetMap.",
     },
     {
         "id": "aabpara",
-        "match": ["aabpara"],
+        "names": ["aabpara", "abpara"],
+        "kinds": ["marketplace", "neighbourhood", "retail", "commercial", "market"],
         "kind": "market",
         "name": "Aabpara",
         "summary": "An older commercial quarter and market east of Blue Area, laid out in the first phase of the capital's construction.",
-        "source": "OpenStreetMap",
+        "source": "Position: OpenStreetMap.",
     },
     {
         "id": "centaurus",
-        "match": ["centaurus"],
+        "names": ["the centaurus", "centaurus", "centaurus mall"],
+        "kinds": ["apartments", "yes", "commercial", "retail", "hotel"],
         "kind": "landmark",
         "name": "The Centaurus",
-        "summary": "A mixed-use development in F-8 with a tall central tower and curved residential wings, one of the capital's largest single buildings.",
-        "source": "OpenStreetMap",
+        "summary": "A mixed-use development in F-8 with three residential towers over a mall, one of the largest single buildings in the capital.",
+        "source": "Position: OpenStreetMap.",
     },
 ]
 
@@ -307,7 +313,10 @@ class TerrainGrid:
         # local metres back to WGS84: inverse UTM about the true origin offset
         lon, lat = tr.transform(gx.ravel(), gz.ravel(), direction="INVERSE")
         h = dem.sample(np.asarray(lat), np.asarray(lon))
-        self.heights = h.reshape((self.rows, self.cols)).astype(np.float32)
+        # SRTM supplies ellipsoidal heights; the published orthometric (sea-level) height is
+        # lower by the local EGM96 geoid undulation, which is about 50 m over Islamabad.
+        # Subtracting it makes the game's altitude readouts agree with real elevations.
+        self.heights = (h.reshape((self.rows, self.cols)) - GEOID_UNDULATION_M).astype(np.float32)
         self.min_height = float(self.heights.min())
         self.max_height = float(self.heights.max())
         log(
@@ -624,10 +633,13 @@ def main() -> None:
         if tags.get("water") in ("pond", "basin") or tags.get("landuse") == "basin":
             kind = "pond"
         water_polys.append((poly, kind, tags.get("name")))
-    for rel in osm_rels:
-        tags = rel.get("tags", {})
-        if tags.get("natural") != "water" and tags.get("type") != "multipolygon":
-            continue
+    def relation_area_polygon(rel: dict) -> Polygon | None:
+        """Assemble a multipolygon relation from its outer member ways.
+
+        Outer ways are usually untagged, so a relation is the *only* way a lake arrives as a
+        closed area. Members are merged and the largest piece is kept when the ring set is
+        not a single polygon (a lake split by a dam, for instance).
+        """
         members = [m for m in rel.get("members", []) if m.get("role") == "outer" and m.get("type") == "way"]
         polys = []
         for m in members:
@@ -637,10 +649,28 @@ def main() -> None:
             p = way_local_polygon(way)
             if p:
                 polys.append(p)
-        if polys:
-            merged = unary_union(polys)
-            if isinstance(merged, Polygon) and merged.area > 50:
-                water_polys.append((merged, "lake", tags.get("name")))
+        if not polys:
+            return None
+        merged = unary_union(polys)
+        if merged.is_empty:
+            return None
+        if isinstance(merged, Polygon):
+            return merged if merged.area > 50 else None
+        parts = [g for g in getattr(merged, "geoms", []) if isinstance(g, Polygon)]
+        if not parts:
+            return None
+        biggest = max(parts, key=lambda g: g.area)
+        return biggest if biggest.area > 50 else None
+
+    for rel in osm_rels:
+        tags = rel.get("tags", {})
+        is_water = tags.get("natural") == "water" or tags.get("waterway") == "riverbank" or tags.get("landuse") == "reservoir"
+        if not is_water:
+            continue
+        merged = relation_area_polygon(rel)
+        if merged is not None:
+            seen_water_ids.add(merged.wkb_hash if hasattr(merged, "wkb_hash") else id(merged))
+            water_polys.append((merged, "lake", tags.get("name")))
     log(f"  {len(water_polys)} water polygons")
 
     water_area = unary_union([p for p, _, _ in water_polys]).buffer(6) if water_polys else Polygon()
@@ -666,17 +696,26 @@ def main() -> None:
     blocked = [poly for _, poly, _, _ in building_records]
     building_union = unary_union([p.buffer(1.5) for p in blocked]) if blocked else Polygon()
 
+    # Why a footprint does not reach the tiles matters for honesty about coverage, so the
+    # reasons are counted and reported instead of being silently dropped.
+    build_stats = {"mapped": len(building_records), "placed": 0, "outsidePlayWindow": 0, "unusableRing": 0, "degenerate": 0}
     for way, poly, kind, tags in building_records:
         neighbours = heights_by_kind.get(kind, [])
         height, source = parse_height(tags, kind, neighbours)
         min_h = min_height_of(tags)
-        rings = rings_of(poly)
-        if not rings:
+        ring_sets = rings_of(poly)
+        if not ring_sets:
+            build_stats["unusableRing"] += 1
+            continue
+        rings = ring_sets[0]  # a single building footprint keeps its outer ring and holes
+        if len(rings) < 1 or len(rings[0]) < 6 or abs(Polygon([(rings[0][k], rings[0][k + 1]) for k in range(0, len(rings[0]), 2)]).area) < 4:
+            build_stats["degenerate"] += 1
             continue
         centroid = poly.centroid
         i = int((centroid.x - play_bounds["minX"]) // tile_size)
         j = int((centroid.y - play_bounds["minZ"]) // tile_size)
         if not (0 <= i < ni and 0 <= j < nj):
+            build_stats["outsidePlayWindow"] += 1
             continue
         feature = {
             "rings": rings,
@@ -688,7 +727,14 @@ def main() -> None:
         if tags.get("name"):
             feature["name"] = tags["name"]
         tiles[tile_id(i, j)]["buildings"].append(feature)
+        build_stats["placed"] += 1
 
+    log(
+        "  building coverage: {placed} of {mapped} footprints placed "
+        "({outsidePlayWindow} outside the play window, {degenerate} degenerate, {unusableRing} unusable rings)".format(
+            **build_stats
+        )
+    )
     total_buildings = sum(len(t["buildings"]) for t in tiles.values())
     log(f"  placed {total_buildings} footprints in tiles")
 
@@ -823,8 +869,15 @@ def main() -> None:
 
     # ---- water per tile, with a DEM-derived surface level ----
     water_count = 0
+    expanded_water: list[tuple[Polygon, str, str | None]] = []
     for poly, kind, name in water_polys:
-        if poly.area < 400:
+        if poly.geom_type == "MultiPolygon":
+            for part in poly.geoms:
+                expanded_water.append((part, kind, name))
+        else:
+            expanded_water.append((poly, kind, name))
+    for poly, kind, name in expanded_water:
+        if poly.is_empty or poly.area < 400:
             continue
         centroid = poly.centroid
         i = int((centroid.x - play_bounds["minX"]) // tile_size)
@@ -885,18 +938,94 @@ def main() -> None:
                 if name:
                     landmark_nodes.append((name, el["tags"].get("name"), el["lon"], el["lat"], el.get("tags", {})))
 
+    # Every candidate carries the tag that makes it a place, so "Rawal Lake Police Station"
+    # can never be mistaken for the lake itself.
+    FEATURE_KEYS = ("amenity", "tourism", "building", "natural", "landuse", "place", "leisure", "waterway", "man_made")
+
+    def candidate_kinds(tags: dict) -> set[str]:
+        kinds = set()
+        for key in FEATURE_KEYS:
+            value = tags.get(key)
+            if value:
+                kinds.add(str(value).lower())
+        return kinds
+
+    def best_candidate(spec: dict, pool: list[tuple[str, dict, float, float]]):
+        names = spec["names"]
+        allowed = set(spec["kinds"])
+        scored = []
+        for name_lower, tags, lon, lat in pool:
+            exact = any(name_lower == n for n in names)
+            contains = any(name_lower.startswith(n) or n in name_lower for n in names)
+            if not (exact or contains):
+                continue
+            kinds = candidate_kinds(tags)
+            type_ok = bool(kinds & allowed)
+            # A point of interest whose name merely mentions the place (a police station named
+            # after a lake, a stop named after a park) is only acceptable when nothing better
+            # exists, so it scores below anything with a matching feature type.
+            score = 0
+            score += 6 if exact else 0
+            score += 4 if type_ok else 0
+            score += 2 if "name" in tags else 0
+            PENALISED = {"bus_stop", "bus_station", "police", "parking", "hostel", "fuel", "school", "clinic",
+                         "hospital", "yes", "fire_station", "kindergarten", "college", "university", "bank"}
+            score -= 5 if (kinds & PENALISED) else 0
+            score -= 2 if "stop" in name_lower or "station" in name_lower else 0
+            scored.append((score, name_lower, tags, lon, lat, kinds))
+        if not scored:
+            return None
+        scored.sort(key=lambda x: -x[0])
+        best = scored[0]
+        if best[0] <= 0:
+            return None
+        return best
+
+    # Build the candidate pool: landmark query nodes/ways plus water polygons and land-cover
+    # polygons that carry a name, so lakes and parks compete on their own tags.
+    pool: list[tuple[str, dict, float, float]] = []
+    for name_lower, display, lon, lat, tags in landmark_nodes:
+        pool.append((name_lower, tags, lon, lat))
+    for way in osm_ways.values():
+        tags = way.get("tags", {})
+        named = tags.get("name")
+        if not named:
+            continue
+        kinds = candidate_kinds(tags)
+        if not (kinds & {"water", "reservoir", "park", "wood", "leisure", "commercial", "retail", "neighbourhood", "apartments"}):
+            continue
+        coords = way_coords(way)
+        if not coords:
+            continue
+        lons = [c[0] for c in coords]
+        lats = [c[1] for c in coords]
+        pool.append((named.lower(), tags, sum(lons) / len(lons), sum(lats) / len(lats)))
+    # Named multipolygon areas (lakes, large parks). Their centroid comes from the assembled
+    # area, which is the honest position for a body of water.
+    for rel in osm_rels:
+        tags = rel.get("tags", {})
+        named = tags.get("name")
+        if not named:
+            continue
+        if not (tags.get("natural") == "water" or tags.get("landuse") == "reservoir" or tags.get("waterway") == "riverbank"):
+            continue
+        area = relation_area_polygon(rel)
+        if area is None:
+            continue
+        c = area.centroid
+        lon, lat = from_utm.transform(c.x + ox, oz - c.y)
+        pool.append((named.lower(), tags, lon, lat))
+
     landmarks = []
     for spec in LANDMARK_SPEC:
-        candidates = [n for n in landmark_nodes if any(m in n[0] for m in spec["match"])]
-        if not candidates:
-            log(f"  ! {spec['id']}: not found in OSM response — skipped rather than invented")
+        best = best_candidate(spec, pool)
+        if best is None:
+            log(f"  ! {spec['id']}: no OSM feature matched {spec['names']} — skipped rather than invented")
             continue
-        # prefer the candidate with the most tags (a richer entity, usually the real one)
-        candidates.sort(key=lambda n: -len(n[4]))
-        name_lower, display, lon, lat, tags = candidates[0]
+        score, name_lower, tags, lon, lat, kinds = best
         x, z = local(lon, lat)
         if not (play_bounds["minX"] <= x <= play_bounds["maxX"] and play_bounds["minZ"] <= z <= play_bounds["maxZ"]):
-            log(f"  ! {spec['id']}: outside the play window at {x:.0f},{z:.0f} — skipped")
+            log(f"  ! {spec['id']}: matched '{name_lower}' outside the play window at {x:.0f},{z:.0f} — skipped")
             continue
         ground = terrain.at(x, z)
         landmarks.append(
@@ -911,10 +1040,13 @@ def main() -> None:
                 "groundY": round(ground, 1),
                 "summary": spec["summary"],
                 "source": spec["source"],
-                "tags": {k: v for k, v in tags.items() if k in ("building", "amenity", "tourism", "ele", "wikidata")},
+                "tags": {k: v for k, v in tags.items() if k in ("building", "amenity", "tourism", "ele", "wikidata", "place", "leisure")},
+                "matchedName": tags.get("name", spec["name"]),
+                "matchedKinds": sorted(kinds),
+                "matchScore": score,
             }
         )
-        log(f"  {spec['id']}: {display} at {x:.0f}, {z:.0f} ({ground:.0f} m)")
+        log(f"  {spec['id']}: '{tags.get('name', spec['name'])}' ({','.join(sorted(kinds))}) at {x:.0f}, {z:.0f} ({ground:.0f} m), score {score}")
 
     if not landmarks:
         raise SystemExit("No landmarks resolved; refusing to publish a world with no landmarks")
