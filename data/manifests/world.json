@@ -1,90 +1,86 @@
 {
-  "generatedAt": "2026-12-08T16:21:54Z",
+  "generatedAt": "2026-12-08T18:54:17Z",
   "stats": {
-    "buildings": 298,
-    "roadSegments": 160,
-    "trees": 135725,
-    "waterBodies": 1,
-    "tiles": 104
+    "buildings": 5010,
+    "roadSegments": 36335,
+    "trees": 95543,
+    "waterBodies": 130,
+    "tiles": 154,
+    "roadLengthKm": 4989.5
   },
-  "roadLengthKm": 39.2,
+  "roadLengthKm": 4989.5,
   "bounds": {
-    "minX": -1900,
+    "minX": -2850,
     "minZ": -7600,
-    "maxX": 5700,
-    "maxZ": 4750
+    "maxX": 10450,
+    "maxZ": 2850
   },
   "terrain": {
     "cell": 22.0,
-    "cols": 347,
-    "rows": 563,
-    "min": 463.0,
-    "max": 771.0
+    "cols": 606,
+    "rows": 476,
+    "min": 436.4352722167969,
+    "max": 1189.8660888671875
   },
   "heightSources": {
-    "tag:height": 42,
-    "estimate:type": 211,
-    "tag:levels": 45
+    "estimate:type": 4876,
+    "tag:levels": 50,
+    "estimate:context": 69,
+    "tag:height": 15
   },
   "landmarks": [
     {
       "id": "faisal-mosque",
-      "lat": 33.7297,
-      "lon": 73.0373,
-      "groundY": 536.7
+      "lat": 33.729985,
+      "lon": 73.038035,
+      "groundY": 551.9
     },
     {
       "id": "pakistan-monument",
-      "lat": 33.693,
-      "lon": 73.068,
-      "groundY": 497.0
+      "lat": 33.693189,
+      "lon": 73.068598,
+      "groundY": 524.7
     },
     {
       "id": "daman-e-koh",
-      "lat": 33.7483,
-      "lon": 73.0539,
-      "groundY": 664.5
+      "lat": 33.73935,
+      "lon": 73.055682,
+      "groundY": 671.2
     },
     {
       "id": "rawal-lake",
-      "lat": 33.667,
-      "lon": 73.095,
-      "groundY": 464.0
+      "lat": 33.705224,
+      "lon": 73.126351,
+      "groundY": 476.8
     },
     {
       "id": "blue-area",
-      "lat": 33.7185,
-      "lon": 73.078,
-      "groundY": 511.0
-    },
-    {
-      "id": "lake-view-park",
-      "lat": 33.705,
-      "lon": 73.085,
-      "groundY": 498.0
+      "lat": 33.712888,
+      "lon": 73.063266,
+      "groundY": 507.5
     },
     {
       "id": "shakarparian",
-      "lat": 33.688,
-      "lon": 73.07,
-      "groundY": 492.7
+      "lat": 33.690316,
+      "lon": 73.088217,
+      "groundY": 480.3
     },
     {
       "id": "aabpara",
-      "lat": 33.716,
-      "lon": 73.086,
-      "groundY": 507.8
+      "lat": 33.707871,
+      "lon": 73.089984,
+      "groundY": 490.3
     },
     {
       "id": "centaurus",
-      "lat": 33.706,
-      "lon": 73.05,
-      "groundY": 509.0
+      "lat": 33.707894,
+      "lon": 73.049867,
+      "groundY": 507.5
     }
   ],
   "files": {
-    "context.json": "e3b0bd913a3340ab",
-    "manifest.json": "f566784511dc7caa",
-    "terrain.json": "395789dd3bbe3385"
+    "context.json": "f3511175f9d8b601",
+    "manifest.json": "e4f3a48d226a1cd0",
+    "terrain.json": "0c8d21d49fa49080"
   }
 }

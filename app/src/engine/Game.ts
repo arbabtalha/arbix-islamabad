@@ -149,27 +149,15 @@ export class Game {
     this.landmarks.load(manifest.landmarks);
     this.scene.add(this.landmarks.group);
 
-    // Start on the Faisal Mosque axis so the first frame is recognisably Islamabad.
-    const start = manifest.landmarks.find((l) => l.id === 'faisal-mosque') ?? manifest.landmarks[0];
-    const sx = start ? start.x + 120 : 0;
-    const sz = start ? start.z + 210 : 0;
-    this.player?.placeAt(sx, sz, Math.PI * 0.18);
-    this.fly?.placeAt(sx, (this.sampler?.heightAt(sx, sz) ?? 500) + 260, sz + 320, 0, -0.42);
-
-    // Look toward the city centre from wherever the player spawns, so the first frame of play
-    // contains the mosque and the sectors behind it rather than empty ground.
-    if (this.player && this.manifest) {
-      const target = new THREE.Vector3(0, 0, 0);
-      const m = this.manifest.landmarks.find((l) => l.id === 'pakistan-monument');
-      if (m) target.set(m.x, 0, m.z);
-      const dx = target.x - this.player.position.x;
-      const dz = target.z - this.player.position.z;
-      this.player.yaw = Math.atan2(-dx, -dz);
-      this.player.pitch = -0.04;
-      if (this.fly) {
-        this.fly.yaw = this.player.yaw;
-        this.fly.pitch = -0.38;
-      }
+    // Start on Jinnah Avenue in Blue Area, facing west down the avenue: that first frame has
+    // the towers of Blue Area on both sides, the Margalla ridge behind them, and open road
+    // ahead, which is the most recognisably Islamabad view the data can give for free.
+    const blue = manifest.landmarks.find((l) => l.id === 'blue-area');
+    const cx = blue ? blue.x - 260 : 0;
+    const cz = blue ? blue.z + 150 : 0;
+    if (this.player) this.player.placeAt(cx, cz, -Math.PI / 2);
+    if (this.fly) {
+      this.fly.placeAt(cx, (this.sampler?.heightAt(cx, cz) ?? 500) + 230, cz, -Math.PI / 2, -0.30);
     }
 
     this.resize();

@@ -46,6 +46,14 @@ export class Player {
   }
 
   placeAt(x: number, z: number, yawRad = 0): void {
+    // Never leave the player standing inside a footprint: a drop point can land in a building
+    // (the map and the fly camera both allow it), and being sealed inside a solid box is the
+    // one state a walking camera cannot escape from.
+    if (this.collision) {
+      const safe = this.collision.resolve(x, z, PLAYER.radius, this.sampler.heightAt(x, z));
+      x = safe.x;
+      z = safe.z;
+    }
     this.position.set(x, this.sampler.heightAt(x, z) + PLAYER.eyeHeight, z);
     this.velocity.set(0, 0, 0);
     this.yaw = yawRad;

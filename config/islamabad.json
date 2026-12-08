@@ -18,9 +18,9 @@
       "kind": "bbox",
       "west": 73.018,
       "south": 33.676,
-      "east": 73.132,
+      "east": 73.148,
       "north": 33.76,
-      "$note": "Playable window set from the OSM positions of the landmarks it must contain, all verified by the pipeline: Faisal Mosque (33.72998, 73.03804), Daman-e-Koh (33.73935, 73.05568), Pakistan Monument (33.69319, 73.06860), Shakarparian (33.69032, 73.08822), Blue Area (33.71289, 73.06327), Aabpara (33.70787, 73.08998), The Centaurus (33.70950, 73.05220), Lake View Park (33.69248, 73.12152). Rawal Lake is omitted because its mapped shoreline runs past 73.13 E and would stretch the window to 20 km wide with no landmarks in the east; the lake polygon still appears where it falls inside the window."
+      "$note": "Playable window set from the OSM positions of the landmarks it must contain, all verified by the pipeline: Faisal Mosque (33.72998, 73.03804), Daman-e-Koh (33.73935, 73.05568), Pakistan Monument (33.69319, 73.06860), Shakarparian (33.69032, 73.08822), Blue Area (33.71289, 73.06327), Aabpara (33.70787, 73.08998), The Centaurus (33.70950, 73.05220). The eastern edge reaches 73.148 E so the whole mapped Rawal Lake polygon (73.109-73.144 E, 33.691-33.719 N) is inside the play window; the lake's mapped name is Urdu ('راول جھیل'), so the landmark matcher carries that name explicitly. The window is about 13.9 km east-west by 9.3 km north-south."
     },
     "contextArea": {
       "kind": "bbox",

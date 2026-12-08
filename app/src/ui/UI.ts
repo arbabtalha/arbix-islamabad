@@ -21,6 +21,8 @@ export class UI {
   private els: Record<string, HTMLElement> = {};
   private toastTimer = 0;
   private hudVisible = false;
+  /** Keeps the touch mode button's label naming the mode it will switch to. */
+  private syncModeLabel: (() => void) | null = null;
   private mapVisible = false;
   private panelOpen: PanelKind | null = null;
   private lastFocus: HTMLElement | null = null;
@@ -48,7 +50,7 @@ export class UI {
       'panel-close', 'btn-walk', 'btn-fly', 'btn-continue', 'continue-meta', 'btn-settings',
       'btn-controls', 'btn-about', 'btn-pause', 'hud-place', 'hud-coords', 'hud-mode', 'hud-speed',
       'hud-hint', 'hud-progress', 'toast', 'toast-title', 'toast-body', 'touch', 'stick',
-      'stick-knob', 'btn-jump', 'btn-run', 'btn-interact', 'minimap', 'minimap-wrap', 'minimap-label',
+      'stick-knob', 'btn-jump', 'btn-run', 'btn-interact', 'btn-mode', 'minimap', 'minimap-wrap', 'minimap-label',
       'fact-buildings', 'fact-roads', 'fact-relief', 'fact-landmarks', 'fatal', 'fatal-detail',
       'reticle',
     ];
@@ -193,13 +195,25 @@ export class UI {
     hold('btn-jump', 'Space');
     hold('btn-run', 'ShiftLeft');
     this.get('btn-interact').addEventListener('click', () => this.inspectNearest());
+    // Toggle walking / flying. The label always names the mode you will switch *to*, so the
+    // only affordance a touch player has is unambiguous.
+    const modeBtn = this.get('btn-mode');
+    this.syncModeLabel = (): void => {
+      modeBtn.textContent = this.game.mode === 'walk' ? 'Fly' : 'Walk';
+    };
+    modeBtn.addEventListener('click', () => {
+      this.toggleMode();
+      this.syncModeLabel?.();
+    });
+    this.syncModeLabel();
   }
 
   private fillFacts(): void {
     const s = this.manifest.stats;
-    const roadKm = Math.round((s.roadSegments * 45) / 1000);
+    // Straight from the build record. A figure like "38,791 km of road" is the kind of number
+    // that reads as a lie; this is the measured centreline length inside the tiles.
     this.els['fact-buildings'].textContent = s.buildings.toLocaleString('en-GB');
-    this.els['fact-roads'].textContent = `${roadKm.toLocaleString('en-GB')} km`;
+    this.els['fact-roads'].textContent = `${s.roadLengthKm.toLocaleString('en-GB')} km`;
     this.els['fact-relief'].textContent = `${Math.round(
       this.manifest.terrainGrid.maxHeight - this.manifest.terrainGrid.minHeight,
     )} m`;
@@ -235,6 +249,7 @@ export class UI {
     this.game.setMode(mode);
     this.els['hud-mode'].textContent = mode === 'walk' ? 'On foot' : 'Free camera';
     this.els['hud-hint'].textContent = mode === 'walk' ? HINT_WALK : HINT_FLY;
+    this.syncModeLabel?.();
     if (!this.isTouch()) this.game.input.requestPointerLock();
     this.updateProgress();
   }
@@ -253,6 +268,7 @@ export class UI {
     saveState(this.state);
     this.els['hud-mode'].textContent = next === 'walk' ? 'On foot' : 'Free camera';
     this.els['hud-hint'].textContent = next === 'walk' ? HINT_WALK : HINT_FLY;
+    this.syncModeLabel?.();
     this.els['hud'].dataset.mode = next;
     this.toggleMap(this.mapVisible);
   }

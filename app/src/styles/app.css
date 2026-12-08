@@ -556,6 +556,30 @@ body {
   touch-action: manipulation;
 }
 
+/* The mode switch has no keyboard equivalent on a touch device, so it gets its own wide key
+   under the thumb cluster rather than hiding inside the pause menu. */
+.touch__btn--wide {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 52px;
+  border-radius: 999px;
+}
+
+/* On touch the bottom row would sit under the stick, so the discovery chip moves to just
+   below the place card where it stays readable and out of reach of a thumb. */
+@media (pointer: coarse) {
+  .hud__bottom {
+    position: absolute;
+    left: calc(var(--space-4) + var(--safe-left));
+    top: calc(var(--space-4) + var(--safe-top) + 96px);
+    padding: 0;
+    justify-content: flex-start;
+  }
+  .hud__hint {
+    display: none;
+  }
+}
+
 .touch__btn[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-ink);

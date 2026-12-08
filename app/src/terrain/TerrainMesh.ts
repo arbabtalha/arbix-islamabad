@@ -79,6 +79,40 @@ export class TerrainMesh {
       dithering: true,
     });
 
+    // Per-vertex colour alone leaves the ground looking like flat felt at walking distance,
+    // because a 22 m grid carries almost no variation across a few metres. This adds a
+    // position-hashed grain and a mild slope-driven darkening in the fragment shader: no
+    // texture, no invented features, just enough surface response to read as ground.
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+        .replace(
+          '#include <worldpos_vertex>',
+          '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           varying vec3 vWorldPos;
+           float groundHash(vec2 p) {
+             p = fract(p * vec2(127.31, 311.7));
+             p += dot(p, p + 34.23);
+             return fract(p.x * p.y);
+           }`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           // three scales of grain, in metres: pebbles, patches, drifts
+           float g1 = groundHash(floor(vWorldPos.xz * 1.7));
+           float g2 = groundHash(floor(vWorldPos.xz * 0.21) + 17.3);
+           float g3 = groundHash(floor(vWorldPos.xz * 0.034) + 41.9);
+           float grain = (g1 - 0.5) * 0.055 + (g2 - 0.5) * 0.085 + (g3 - 0.5) * 0.070;
+           diffuseColor.rgb *= 1.0 + grain;`,
+        );
+    };
+
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.position.set(data.originX + width / 2, 0, data.originZ + depth / 2);
     this.mesh.receiveShadow = true;

@@ -83,3 +83,41 @@ describe('collision field', () => {
     expect(res.z).toBeGreaterThanOrEqual(20 + 0.5 - 1e-6);
   });
 });
+
+describe('surface winding', () => {
+  /**
+   * A horizontal surface must face +Y. In this frame +z points south, so a triangle that is
+   * counter-clockwise in the (x, z) plane has a *downward* world normal — this exact inversion
+   * once made every road, water surface and roof invisible.
+   */
+  const normalY = (ring: number[], tris: number[], t: number): number => {
+    const [a, b, c] = [tris[t], tris[t + 1], tris[t + 2]];
+    const ax = ring[a * 2], az = ring[a * 2 + 1];
+    const ux = ring[b * 2] - ax, uz = ring[b * 2 + 1] - az;
+    const vx = ring[c * 2] - ax, vz = ring[c * 2 + 1] - az;
+    // cross product of (ux, 0, uz) and (vx, 0, vz); only y survives
+    return uz * vx - ux * vz;
+  };
+
+  it('faces up for a clockwise ring', () => {
+    const ring = [0, 0, 0, 10, 10, 10, 10, 0]; // clockwise in (x, z)
+    const tris = triangulateRing(ring);
+    expect(tris.length).toBeGreaterThan(0);
+    for (let t = 0; t < tris.length; t += 3) expect(normalY(ring, tris, t)).toBeGreaterThan(0);
+  });
+
+  it('faces up for a counter-clockwise ring too', () => {
+    const ring = [0, 0, 10, 0, 10, 10, 0, 10]; // counter-clockwise in (x, z)
+    const tris = triangulateRing(ring);
+    for (let t = 0; t < tris.length; t += 3) expect(normalY(ring, tris, t)).toBeGreaterThan(0);
+  });
+
+  it('faces up for a concave ring of either winding', () => {
+    const ccw = [0, 0, 20, 0, 20, 8, 8, 8, 8, 20, 0, 20];
+    const cw = [0, 20, 8, 20, 8, 8, 20, 8, 20, 0, 0, 0];
+    for (const ring of [ccw, cw]) {
+      const tris = triangulateRing(ring);
+      for (let t = 0; t < tris.length; t += 3) expect(normalY(ring, tris, t)).toBeGreaterThan(0);
+    }
+  });
+});

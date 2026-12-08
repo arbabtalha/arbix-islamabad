@@ -134,6 +134,8 @@ export interface WorldManifest {
     trees: number;
     waterBodies: number;
     tiles: number;
+    /** Total mapped centreline length inside the tiles, in kilometres. */
+    roadLengthKm: number;
   };
   sources: { name: string; url: string; license: string; usedFor: string }[];
 }

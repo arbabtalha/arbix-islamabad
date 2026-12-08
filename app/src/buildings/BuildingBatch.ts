@@ -163,7 +163,14 @@ export function buildBuildingBatch(
     const bottomY = baseY - Math.max(0.5, b.minHeight);
 
     // Walls: one quad per ring edge, oriented outward.
+    //
+    // `clockwise` tells us which side is outside in the (x, z) plane. The triangle winding that
+    // produces that outward normal is the *opposite* of the naive order, because +z points
+    // south: for a counter-clockwise ring the edge (a, b, b+up) faces inward. Getting this
+    // wrong does not make the walls disappear, it makes every facade in the city render black
+    // because it is lit from behind, so it is derived here and checked in the render tests.
     const clockwise = ringArea(outer) < 0;
+    const wallFlip = !clockwise;
     for (let r = 0; r < b.rings.length; r++) {
       const ring = b.rings[r];
       const n = ring.length / 2;
@@ -198,10 +205,10 @@ export function buildBuildingBatch(
           const c2 = col.clone().multiplyScalar(slab);
           // a hairline of darkening at each slab edge
           const edge = Math.min(0.12, step * 0.06);
-          pushTri(x1, y0, z1, x2, y0, z2, x2, y0 + edge, z2, c2.clone().multiplyScalar(0.88), false);
-          pushTri(x1, y0, z1, x2, y0 + edge, z2, x1, y0 + edge, z1, c2.clone().multiplyScalar(0.88), false);
-          pushTri(x1, y0 + edge, z1, x2, y0 + edge, z2, x2, y1, z2, c2, false);
-          pushTri(x1, y0 + edge, z1, x2, y1, z2, x1, y1, z1, c2, false);
+          pushTri(x1, y0, z1, x2, y0, z2, x2, y0 + edge, z2, c2.clone().multiplyScalar(0.88), wallFlip);
+          pushTri(x1, y0, z1, x2, y0 + edge, z2, x1, y0 + edge, z1, c2.clone().multiplyScalar(0.88), wallFlip);
+          pushTri(x1, y0 + edge, z1, x2, y0 + edge, z2, x2, y1, z2, c2, wallFlip);
+          pushTri(x1, y0 + edge, z1, x2, y1, z2, x1, y1, z1, c2, wallFlip);
         }
       }
     }

@@ -80,7 +80,7 @@ export class SkyRig {
     this.dome.renderOrder = -1000;
     this.group.add(this.dome);
 
-    this.sun = new THREE.DirectionalLight(ATMOSPHERE.sun.clone(), 2.6);
+    this.sun = new THREE.DirectionalLight(ATMOSPHERE.sun.clone(), 2.35);
     this.sun.position.copy(SUN_DIRECTION).multiplyScalar(1200);
     this.sun.castShadow = true;
     this.sun.shadow.camera.near = 10;
@@ -90,10 +90,14 @@ export class SkyRig {
     this.group.add(this.sun);
     this.group.add(this.sun.target);
 
-    this.hemi = new THREE.HemisphereLight(ATMOSPHERE.midSky.clone(), ATMOSPHERE.groundBounce.clone(), 1.05);
+    // A clear midday sky still fills a facade that faces away from the sun: the sky is a huge
+    // blue area light and the ground bounces a warm tone back up. Without that fill every
+    // shadowed wall in the city renders black, which reads as a rendering fault rather than as
+    // shade. These values were set by looking at a street at midday, not by picking a number.
+    this.hemi = new THREE.HemisphereLight(ATMOSPHERE.midSky.clone(), ATMOSPHERE.groundBounce.clone(), 1.75);
     this.group.add(this.hemi);
 
-    this.ambient = new THREE.AmbientLight(new THREE.Color('#0e1a26'), 0.35);
+    this.ambient = new THREE.AmbientLight(new THREE.Color('#5d6f80'), 0.55);
     this.group.add(this.ambient);
   }
 

@@ -160,7 +160,9 @@ LANDMARK_SPEC = [
     },
     {
         "id": "rawal-lake",
-        "names": ["rawal lake", "rawal dam", "rawal lake reservoir"],
+        # "راول جھیل" is the mapped name of the lake polygon itself; OSM in Pakistan
+        # often carries the Urdu name on the feature and the English one on a nearby node.
+        "names": ["rawal lake", "rawal dam", "rawal lake reservoir", "راول جھیل", "rawal jheel"],
         "kinds": ["water", "reservoir", "lake", "dam"],
         "kind": "lake",
         "name": "Rawal Lake",
@@ -187,8 +189,11 @@ LANDMARK_SPEC = [
     },
     {
         "id": "aabpara",
-        "names": ["aabpara", "abpara"],
-        "kinds": ["marketplace", "neighbourhood", "retail", "commercial", "market"],
+        # Aabpara's market is mapped only as bus stops named after it plus a police station, and
+        # neither is the place. The clean OSM entity for the quarter is the chowk junction node;
+        # the discovery card names exactly what was matched rather than implying a polygon.
+        "names": ["aabpara chowk", "aabpara", "abpara"],
+        "kinds": ["marketplace", "neighbourhood", "retail", "commercial", "market", "junction"],
         "kind": "market",
         "name": "Aabpara",
         "summary": "An older commercial quarter and market east of Blue Area, laid out in the first phase of the capital's construction.",
@@ -196,8 +201,10 @@ LANDMARK_SPEC = [
     },
     {
         "id": "centaurus",
-        "names": ["the centaurus", "centaurus", "centaurus mall"],
-        "kinds": ["apartments", "yes", "commercial", "retail", "hotel"],
+        # Prefer the named mall and tower polygons over the bare building node, which carries no
+        # feature type at all and would match at a weak score.
+        "names": ["the centaurus mall", "the centaurus", "centaurus mall", "centaurus"],
+        "kinds": ["apartments", "commercial", "retail", "hotel", "yes"],
         "kind": "landmark",
         "name": "The Centaurus",
         "summary": "A mixed-use development in F-8 with three residential towers over a mall, one of the largest single buildings in the capital.",
@@ -546,7 +553,10 @@ def main() -> None:
             elif t == "relation":
                 osm_rels.append(el)
 
-    for name in ("buildings", "roads", "water", "landcover", "landmarks", "boundary"):
+    # `water` is re-read last so its inline geometry wins the node table. A water way that is
+    # also in the landmark extract arrives without geometry there (the relation pass keeps the
+    # ids only), and the untagged node entries would otherwise shadow the real coordinates.
+    for name in ("buildings", "roads", "landmarks", "landcover", "boundary", "water"):
         absorb(RAW / f"osm-{name}.json")
 
     def way_coords(way: dict) -> list[tuple[float, float]]:
@@ -777,7 +787,10 @@ def main() -> None:
                         seg["name"] = tags["name"]
                     tiles[tile_id(i, j)]["roads"].append(seg)
                     road_segments_total += 1
-    log(f"  {road_segments_total} clipped road segments, {road_length_m/1000:.0f} km")
+    log(
+        f"  {road_segments_total} clipped road segments; centreline length inside the tiles "
+        f"(each segment split across tiles counts once per tile) totals {road_length_m/1000:.0f} km"
+    )
 
     # ---- land cover and trees ----
     log("== vegetation ==")
@@ -846,7 +859,8 @@ def main() -> None:
                 continue
             tree_points.append((p.x, p.y))
 
-    log(f"  {len(tree_points)} tree positions")
+    log(f"  {len(tree_points)} tree positions generated")
+    trees_placed = 0
     rng = np.random.default_rng(20261208)
     for x, z in tree_points:
         i = int((x - play_bounds["minX"]) // tile_size)
@@ -856,6 +870,9 @@ def main() -> None:
         tiles[tile_id(i, j)]["trees"].append(
             {"x": round(x, 1), "z": round(z, 1), "variant": round(float(rng.random()), 4)}
         )
+        trees_placed += 1
+
+    log(f"  {trees_placed} trees placed in tiles")
 
     # land cover surfaces, clipped per tile so the renderer can tint the ground if wanted
     for poly, kind in surface_polys:
@@ -876,13 +893,18 @@ def main() -> None:
                 expanded_water.append((part, kind, name))
         else:
             expanded_water.append((poly, kind, name))
+    skipped_water = {"tooSmall": 0, "outside": 0, "noShoreline": 0}
     for poly, kind, name in expanded_water:
         if poly.is_empty or poly.area < 400:
+            skipped_water["tooSmall"] += 1
             continue
         centroid = poly.centroid
         i = int((centroid.x - play_bounds["minX"]) // tile_size)
         j = int((centroid.y - play_bounds["minZ"]) // tile_size)
+        if poly.area > 100000:
+            log(f"    big water: {name!r} area {poly.area:.0f} centroid {centroid.x:.0f},{centroid.y:.0f} tile {i},{j} of {ni}x{nj}")
         if not (0 <= i < ni and 0 <= j < nj):
+            skipped_water["outside"] += 1
             continue
         # shoreline elevations: sample the exterior at ~25 m spacing
         ext = list(poly.exterior.coords)
@@ -894,6 +916,7 @@ def main() -> None:
                 p = seg.interpolate(s / max(1, steps), normalized=True)
                 samples.append(terrain.at(p.x, p.y))
         if not samples:
+            skipped_water["noShoreline"] += 1
             continue
         level = float(np.median(samples)) - 0.4
         # A lake surface cannot sit above the lowest ground it covers.
@@ -909,6 +932,12 @@ def main() -> None:
                 }
             )
             water_count += 1
+
+    log(
+        f"  water placed: {water_count} from {len(expanded_water)} polygons "
+        f"({skipped_water['tooSmall']} below 400 m2, {skipped_water['outside']} outside the play window, "
+        f"{skipped_water['noShoreline']} without a usable shoreline)"
+    )
 
     # ---- landmarks ----
     log("== landmarks ==")
@@ -965,11 +994,18 @@ def main() -> None:
             # after a lake, a stop named after a park) is only acceptable when nothing better
             # exists, so it scores below anything with a matching feature type.
             score = 0
-            score += 6 if exact else 0
+            score += 8 if exact else 0
             score += 4 if type_ok else 0
             score += 2 if "name" in tags else 0
+            # A bare `building=yes` says only "this is a building", so it is a weaker match than
+            # a feature whose type actually describes the place (a mall, a mosque, a viewpoint).
+            if kinds and kinds <= {"yes", "building"}:
+                score -= 3
+            # "yes" is not penalised here: a bare `building=yes` is handled by the symmetric
+            # bare-building penalty above, and a spec only lists "yes" when a big named building
+            # genuinely is the landmark (the Centaurus mall).
             PENALISED = {"bus_stop", "bus_station", "police", "parking", "hostel", "fuel", "school", "clinic",
-                         "hospital", "yes", "fire_station", "kindergarten", "college", "university", "bank"}
+                         "hospital", "fire_station", "kindergarten", "college", "university", "bank"}
             score -= 5 if (kinds & PENALISED) else 0
             score -= 2 if "stop" in name_lower or "station" in name_lower else 0
             scored.append((score, name_lower, tags, lon, lat, kinds))
@@ -984,6 +1020,7 @@ def main() -> None:
     # Build the candidate pool: landmark query nodes/ways plus water polygons and land-cover
     # polygons that carry a name, so lakes and parks compete on their own tags.
     pool: list[tuple[str, dict, float, float]] = []
+    way_group: dict[tuple[str, str], dict] = {}
     for name_lower, display, lon, lat, tags in landmark_nodes:
         pool.append((name_lower, tags, lon, lat))
     for way in osm_ways.values():
@@ -992,14 +1029,34 @@ def main() -> None:
         if not named:
             continue
         kinds = candidate_kinds(tags)
-        if not (kinds & {"water", "reservoir", "park", "wood", "leisure", "commercial", "retail", "neighbourhood", "apartments"}):
+        landmark_types = {
+            "water", "reservoir", "park", "wood", "leisure", "commercial", "retail",
+            "neighbourhood", "apartments", "yes", "building", "place_of_worship",
+            "attraction", "monument", "museum", "viewpoint", "hotel",
+        }
+        if not (kinds & landmark_types):
             continue
         coords = way_coords(way)
         if not coords:
             continue
         lons = [c[0] for c in coords]
         lats = [c[1] for c in coords]
-        pool.append((named.lower(), tags, sum(lons) / len(lons), sum(lats) / len(lats)))
+        # Large named buildings (the Centaurus mall and its towers) are mapped as several ways
+        # with the same namespaced name, so each name is offered once, at the centroid of all
+        # the ways that carry it. Otherwise the winner would depend on Overpass ordering.
+        key = ("way", named.lower())
+        group = way_group.setdefault(key, {"tags": tags, "lons": [], "lats": []})
+        group["lons"].extend(lons)
+        group["lats"].extend(lats)
+    for (_kind, name_lower), group in way_group.items():
+        pool.append(
+            (
+                name_lower,
+                group["tags"],
+                sum(group["lons"]) / len(group["lons"]),
+                sum(group["lats"]) / len(group["lats"]),
+            )
+        )
     # Named multipolygon areas (lakes, large parks). Their centroid comes from the assembled
     # area, which is the honest position for a body of water.
     for rel in osm_rels:
@@ -1096,6 +1153,9 @@ def main() -> None:
             "trees": total_trees,
             "waterBodies": water_count,
             "tiles": len(tile_index),
+            # Stated so the app never has to estimate: total mapped centreline length inside
+            # the tiles, after clipping, in kilometres.
+            "roadLengthKm": round(road_length_m / 1000, 1),
         },
         "sources": SOURCES,
     }

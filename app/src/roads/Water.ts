@@ -59,8 +59,10 @@ export function buildWater(
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.12,
-    metalness: 0.35,
+    // A lake is a rough, dark dielectric, not chrome: the tighter the highlight the more the
+    // sun blob reads as a painted circle. 0.28 spreads it into a believable shimmer.
+    roughness: 0.34,
+    metalness: 0.06,
     transparent: true,
     opacity: 0.94,
     envMapIntensity: 1,
@@ -68,7 +70,8 @@ export function buildWater(
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -3,
   });
-  // A slow, world-space normal wobble: the shoreline stays exact, only the shading moves.
+  // Two scales of moving normal perturbation: the shoreline stays exact, only the shading moves.
+  // The wavelengths are metres, so the pattern reads as wind ripple rather than as tiles.
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = { value: 0 };
     shader.vertexShader = shader.vertexShader
@@ -78,13 +81,39 @@ export function buildWater(
         '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nuniform float uTime;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying vec3 vWorldPos;
+         uniform float uTime;
+         // Stable 2D value hash, no texture needed.
+         float hash21(vec2 p) {
+           p = fract(p * vec2(123.34, 456.21));
+           p += dot(p, p + 45.32);
+           return fract(p.x * p.y);
+         }`,
+      )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-         float r1 = sin(vWorldPos.x * 0.32 + uTime * 0.9) * cos(vWorldPos.z * 0.27 - uTime * 0.7);
-         float r2 = sin(vWorldPos.x * 0.09 - uTime * 0.35) * cos(vWorldPos.z * 0.11 + uTime * 0.4);
-         normal = normalize(normal + vec3(r1 * 0.055, 0.0, r2 * 0.055));`,
+         // Irregular wind chop. Pure sums of sines read as corduroy, so the sample point is
+         // domain-warped by a cheap value noise first, and the amplitude itself is modulated by
+         // a second, slower noise. Wavelengths are metres.
+         vec2 wp = vWorldPos.xz;
+         float warp = hash21(floor(wp * 0.05)) * 6.2831 + uTime * 0.05;
+         wp += vec2(cos(warp), sin(warp)) * 2.4;
+         float c1 = sin(dot(wp, vec2(0.87, 0.49)) * 0.90 + uTime * 1.15);
+         float c2 = sin(dot(wp, vec2(-0.36, 0.93)) * 1.31 - uTime * 0.85);
+         float c3 = sin(dot(wp, vec2(0.71, -0.70)) * 1.77 + uTime * 1.42);
+         float s1 = sin(dot(wp, vec2(0.62, -0.78)) * 0.16 - uTime * 0.28);
+         float s2 = sin(dot(wp, vec2(0.96, 0.28)) * 0.11 + uTime * 0.21);
+         float amp = 0.45 + 0.55 * smoothstep(0.15, 0.85, hash21(floor(vWorldPos.xz * 0.02)));
+         vec3 chop = vec3(
+           (c1 * 0.030 + c2 * 0.018 + c3 * 0.011 + s1 * 0.011) * amp,
+           0.0,
+           (c2 * 0.030 - c1 * 0.016 + c3 * 0.013 + s2 * 0.011) * amp
+         );
+         normal = normalize(normal + chop);`,
       );
     mat.userData.shader = shader;
   };
