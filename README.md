@@ -12,16 +12,17 @@ elevation and the city is OpenStreetMap geometry, not a hand-drawn approximation
 
 | | |
 | --- | --- |
-| **Buildings** | 4,856 mapped footprints placed in the play window, extruded with per-storey banding |
-| **Roads** | 33,650 clipped segments, 4,484 km of mapped centreline, drawn at their class width |
-| **Terrain** | SRTM 1 arc-second at a 22 m grid, no vertical exaggeration, plus a 90 m shell out to the skyline |
-| **Trees** | 28,244 instanced positions, placed only where there is no road, water or building |
-| **Water** | 128 mapped bodies including the assembled Rawal Lake multipolygon |
+| **Buildings** | 5,010 mapped footprints extruded at their documented heights, with per-storey banding |
+| **Roads** | 36,335 clipped segments; 4,990 km of mapped centreline inside the tiles, drawn at their class width |
+| **Terrain** | SRTM 1 arc-second on a 22 m grid, no vertical exaggeration, plus a 90 m shell out to the skyline |
+| **Trees** | 95,543 instanced positions, placed only where there is no road, water or building |
+| **Water** | 130 mapped bodies, including the full mapped shoreline of Rawal Lake |
 | **Landmarks** | 8 real OSM entities with real positions, elevations and discovery cards |
-| **Tiles** | 132 streamable tiles of 950 m with LOD and eviction |
+| **Tiles** | 154 streamable tiles of 950 m with LOD and eviction |
 
-Every count above comes from `data/manifests/world.json`, written by the build that produced the
-published tiles.
+Every count above is read from `app/public/data/manifest.json` and `data/manifests/world.json`,
+written by the build that produced the published tiles — not estimated. The play window is
+13.3 km east–west by 9.3 km north–south, about 116 km² of the capital.
 
 ## Controls
 
@@ -69,6 +70,27 @@ tile tree. About six minutes.
   clips to a 950 m tile grid, and records where every number came from.
 - `app/` — Vite + TypeScript + Three.js. Streams tiles, one sampler shared by the renderer, the
   player and collision so nothing floats.
+
+## Verification
+
+What has actually been run:
+
+- `npm run typecheck`, `npm test` (20 tests, including three that assert every generated surface
+  faces `+Y`) and `python -m pytest tests/test_pipeline.py` (6 tests pinning the frame sign, the
+  surface winding, multipolygon lake assembly and the landmark source labels) all pass.
+- `npm run build` passes locally and in CI.
+- The deploy workflow ran end to end from `main`: world built from the Geofabrik extract and SRTM,
+  app built, artefact verified, Pages deployed.
+- The published site was fetched and served the app, its `assets/index-*.js`, its data manifest and
+  its tiles. The manifest served reported the `generatedAt` timestamp of that build.
+- The world was checked visually during development by rendering the built app headlessly at
+  street level, from the air, over Rawal Lake and over Faisal Mosque, which is how three winding
+  bugs and a too-dark lighting rig were found.
+
+What has **not** been run: an interactive frame-rate measurement on real hardware. The frame
+counters in the screenshots came from a software rasteriser (SwiftShader), so they are a lower
+bound and are not quoted anywhere as performance figures. The quality presets were set from
+triangle and draw-call budgets, not from a measured profile.
 
 ## Documentation
 

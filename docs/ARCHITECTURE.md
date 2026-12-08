@@ -132,8 +132,8 @@ ui/                HUD, menus, minimap, settings
 
 ### 4.1 Streaming
 
-The world is 132 tiles of 950 m. `TileManager` keeps a ring of tiles around the focus point,
-sized by the quality preset (`maxTiles` 12–48), loads them with a small concurrency limit,
+The world is 154 tiles of 950 m. `TileManager` keeps a ring of tiles around the focus point,
+sized by the quality preset (`maxTiles` 20–48), loads them with a small concurrency limit,
 attaches their meshes, and evicts tiles outside a larger hysteresis radius. Eviction frees
 geometry and materials. A tile that fails to load is logged and skipped, never faked.
 
@@ -181,17 +181,19 @@ dedicated run/jump/fly buttons.
 
 | | low | medium | high |
 | --- | --- | --- | --- |
-| render scale | 0.6 | 0.85 | device, capped 2 |
+| render scale (pixel ratio) | 1 | 1.5, device capped | 2, device capped |
 | shadows | off | 1024, 260 m | 2048, 520 m |
-| `maxTiles` | 12 | 28 | 48 |
-| buildings | 900 m | 1600 m | 2600 m |
-| trees | 320 m | 800 m | 1400 m |
+| `maxTiles` | 20 | 34 | 48 |
+| buildings drawn to | 900 m | 1600 m | 2600 m |
+| trees drawn to | 520 m | 900 m | 1400 m |
 | water ripple | off | on | on |
 | antialias | off | on | on |
 
-The preset is chosen from `navigator.hardwareConcurrency`, device memory and a WebGL2 check, then
-overridable in settings and persisted. Changing quality rebuilds only what the difference
-requires.
+The preset is chosen from `navigator.hardwareConcurrency`, `navigator.deviceMemory` and the
+unmasked renderer string (software rasterisers and old mobile GPUs drop to low), then overridable
+in settings and persisted. These numbers are triage from draw-call and triangle budgets, not from a
+profile on real hardware — the development harness rendered through SwiftShader, whose frame times
+say nothing useful about a real GPU.
 
 ---
 

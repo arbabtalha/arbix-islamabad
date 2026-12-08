@@ -39,12 +39,28 @@ Nothing else. No repository secret is used, and no third-party credential exists
 
 | Setting | Value |
 | --- | --- |
-| Pages → Source | **GitHub Actions** |
 | Default branch | `main` |
+| Pages → Source | **GitHub Actions** (preferred) |
 
-Both are already configured for this repository. If Pages is switched back to "Deploy from a
-branch", the workflow will still run and fail at the deploy step, because the Pages environment is
-owned by the action.
+This repository's Pages site is currently configured as *Deploy from a branch*, and the deploy
+workflow accounts for that instead of assuming it away:
+
+- **If Pages → Source is "GitHub Actions"**, `deploy-pages@v4` publishes the built `app/dist`
+  artifact. Nothing else is needed.
+- **If it is "Deploy from a branch"**, GitHub publishes the branch folder itself. `deploy-pages`
+  still succeeds, so the run goes green while the live site keeps serving whatever the branch
+  contains — a silent failure. To make that configuration work, the workflow also mirrors the
+  finished build into `docs/site/`. Set **Pages → Source: branch `main`, folder `/docs`** and the
+  live site is exactly the build the run produced. The folder starts with a `/docs` path because
+  the branch also holds this documentation.
+
+Switching to GitHub Actions is the cleaner arrangement and is what the workflow prefers; the
+mirror costs nothing and keeps the branch source honest in the meantime.
+
+> Verified on 8 December 2026: run [48137131700](https://github.com/arbabtalha/arbix-islamabad/actions/runs/48137131700)
+> built the world, typechecked, tested, built and deployed. The live site served the build from
+> that run — `data/manifest.json` reported `generatedAt` 19:14:02Z with 154 tiles, and the
+> content-hashed `assets/index-*.js` from that build.
 
 ---
 
@@ -101,7 +117,8 @@ cached elevation. A full cold build is about six minutes on a GitHub runner.
 | Geofabrik or AWS unreachable | The download step fails and the run stops. The previously deployed site keeps serving; nothing is replaced by an empty world. |
 | A layer extracts zero features | `download.py` refuses to continue (`refusing to publish an empty layer`). |
 | Type error or failing test | The run fails before building the bundle. |
-| Missing tile directory or wrong base path | The verify step fails with a specific message. |
+| Missing tile directory or wrong base path | The verify step fails with a specific message; nothing is published. |
+| Pages source left on the branch folder | The mirror step keeps `docs/site` equal to the build, so a `/docs` branch source still serves the current city. |
 | WebGL2 unavailable in the player's browser | The app shows a readable message with the reason instead of a blank canvas. |
 | A tile fails to load at runtime | Logged and skipped; the rest of the world keeps running. |
 
