@@ -19,3 +19,23 @@ bbox {'south': 33.61, 'west': 72.98, 'north': 33.755, 'east': 73.16}, source pbf
   DEM N33E073 <- https://s3.amazonaws.com/elevation-tiles-prod/skadi/N33/N33E073.hgt.gz
   DEM N33E073: 25934402 bytes
 download stage complete
+origin {'lat': 33.6937, 'lon': 73.0468} -> UTM 318967.8, 3729907.1
+== terrain ==
+  DEM N33E072: 3601x3601
+  DEM N33E073: 3601x3601
+play bounds local metres: {'minX': -3750, 'minZ': 2250, 'maxX': 7500, 'maxZ': -4500}
+PROCESS FAILED
+Traceback (most recent call last):
+  File "/home/runner/work/arbix-islamabad/arbix-islamabad/pipeline/process.py", line 1004, in <module>
+    main()
+  File "/home/runner/work/arbix-islamabad/arbix-islamabad/pipeline/process.py", line 496, in main
+    terrain = TerrainGrid(dem, OriginShift(), play_bounds, args.terrain_cell, origin_ll)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/arbix-islamabad/arbix-islamabad/pipeline/process.py", line 311, in __init__
+    self.min_height = float(self.heights.min())
+                            ^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/numpy/_core/_methods.py", line 45, in _amin
+    return umr_minimum(a, axis, None, out, keepdims, initial, where)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: zero-size array to reduction operation minimum which has no identity
+
