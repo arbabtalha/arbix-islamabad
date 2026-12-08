@@ -13,16 +13,22 @@ elevation and the city is OpenStreetMap geometry, not a hand-drawn approximation
 | | |
 | --- | --- |
 | **Buildings** | 5,010 mapped footprints extruded at their documented heights, with per-storey banding |
-| **Roads** | 36,335 clipped segments; 4,990 km of mapped centreline inside the tiles, drawn at their class width |
+| **Roads** | 36,335 clipped segments carrying 1,539 km of mapped centreline inside the play window, drawn at their class width |
 | **Terrain** | SRTM 1 arc-second on a 22 m grid, no vertical exaggeration, plus a 90 m shell out to the skyline |
-| **Trees** | 95,543 instanced positions, placed only where there is no road, water or building |
+| **Trees** | 95,573 instanced positions, placed only where there is no road, water or building |
 | **Water** | 130 mapped bodies, including the full mapped shoreline of Rawal Lake |
 | **Landmarks** | 8 real OSM entities with real positions, elevations and discovery cards |
 | **Tiles** | 154 streamable tiles of 950 m with LOD and eviction |
 
-Every count above is read from `app/public/data/manifest.json` and `data/manifests/world.json`,
-written by the build that produced the published tiles — not estimated. The play window is
-13.3 km east–west by 9.3 km north–south, about 116 km² of the capital.
+Every count above is read from the `stats` block of the manifest the live site serves — the world is
+built from source in every deploy, so these are the numbers of the currently published city, not
+estimates. The tile grid covers 13.3 km east–west by 10.45 km north–south (139 km²) of the capital;
+the play window inside it is 73.018–73.148° E, 33.676–33.760° N.
+
+Road length is the length of mapped centreline **inside the grid**, counted once per way. An earlier
+version of this README quoted 4,990 km because the pipeline summed each way once per tile it
+touched, with a half-tile margin; that is a geometry count, not a road count, and it was wrong by
+about three times.
 
 ## Controls
 
