@@ -6,6 +6,13 @@ name: Build world data
 # branch so the deploy workflow can publish a site that ships its own data.
 
 on:
+  push:
+    branches: [arena/10167ace-arbix-islamabad]
+    paths:
+      - 'pipeline/**'
+      - 'config/islamabad.json'
+      - 'scripts/build-world.py'
+      - '.github/workflows/data.yml'
   workflow_dispatch:
     inputs:
       commit_data:
@@ -96,7 +103,7 @@ jobs:
           retention-days: 30
 
       - name: Commit generated data
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.commit_data == true }}
+        if: ${{ (github.event_name == 'push' || inputs.commit_data == true) }}
         run: |
           git config user.name "cipher-data-bot"
           git config user.email "cipher-data-bot@users.noreply.github.com"
