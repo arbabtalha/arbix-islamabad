@@ -1,8 +1,23 @@
 status: failure
-date: Tue Dec  8 15:47:58 UTC 2026
+date: Tue Dec  8 15:50:55 UTC 2026
 3.12.16 (main, Oct 26 2026, 02:50:49) [GCC 13.3.0]
 libs 2.5.5 2.2.0 3.8.0
-total 8
-drwxr-xr-x 2 runner runner 4096 Dec  8 15:47 .
-drwxr-xr-x 3 runner runner 4096 Dec  8 15:47 ..
+total 6440
+drwxr-xr-x 2 runner runner    4096 Dec  8 15:50 .
+drwxr-xr-x 3 runner runner    4096 Dec  8 15:49 ..
+-rw-r--r-- 1 runner runner 6585156 Dec  8 15:50 osm-buildings.json
+--- pipeline output ---
+== Overpass ==
+  Overpass (buildings) -> https://overpass-api.de/api/interpreter
+  ! https://overpass-api.de/api/interpreter attempt 1/3 failed: HTTP Error 502: Bad Gateway; retrying in 3s
+  got 11758 elements (6585156 bytes)
+  Overpass (roads) -> https://overpass-api.de/api/interpreter
+  ! https://overpass-api.de/api/interpreter attempt 1/3 failed: HTTP Error 502: Bad Gateway; retrying in 3s
+  ! https://overpass-api.de/api/interpreter attempt 2/3 failed: HTTP Error 502: Bad Gateway; retrying in 6s
+  ! https://overpass-api.de/api/interpreter attempt 3/3 failed: HTTP Error 502: Bad Gateway; retrying in 9s
+  ! https://overpass-api.de/api/interpreter failed: Overpass request failed after 3 attempts: HTTP Error 502: Bad Gateway
+  Overpass (roads) -> https://overpass.kumi.systems/api/interpreter
+  ! https://overpass.kumi.systems/api/interpreter failed: Expecting value: line 1 column 1 (char 0)
+  Overpass (roads) -> https://overpass.private.coffee/api/interpreter
+  ! https://overpass.private.coffee/api/interpreter failed: Expecting value: line 1 column 1 (char 0)
 ls: cannot access 'app/public/data': No such file or directory
