@@ -751,7 +751,15 @@ def main() -> None:
     # ---- roads ----
     log("== roads ==")
     road_segments_total = 0
+    # Two different numbers, and only one of them is a fact about the city:
+    #   road_length_m clips each way to every tile it touches, with a 0.5-tile margin, so a single
+    #   street across a tile edge is counted in both tiles plus the margin overlap. That is the
+    #   right number for how much ribbon geometry exists and the wrong number for "how much road".
+    #   road_inside_m is each way's length inside the tile *grid* — the real total — and is what
+    #   gets published.
     road_length_m = 0.0
+    road_inside_m = 0.0
+    grid_box = box(play_bounds["minX"], play_bounds["minZ"], play_bounds["maxX"], play_bounds["maxZ"])
     for way in osm_ways.values():
         tags = way.get("tags", {})
         highway = tags.get("highway")
@@ -763,6 +771,10 @@ def main() -> None:
         kind = ROAD_KIND_MAP[highway]
         width = width_of(tags, highway)
         road_length_m += line.length
+        inside = line.intersection(grid_box)
+        road_inside_m += inside.length if inside.geom_type == "LineString" else sum(
+            g.length for g in getattr(inside, "geoms", []) if g.geom_type == "LineString"
+        )
         # One way can cross several tiles; clip with a margin so ribbons continue seamlessly.
         for i in range(ni):
             for j in range(nj):
@@ -788,8 +800,9 @@ def main() -> None:
                     tiles[tile_id(i, j)]["roads"].append(seg)
                     road_segments_total += 1
     log(
-        f"  {road_segments_total} clipped road segments; centreline length inside the tiles "
-        f"(each segment split across tiles counts once per tile) totals {road_length_m/1000:.0f} km"
+        f"  {road_segments_total} clipped road segments carrying {road_length_m/1000:.0f} km of ribbon "
+        f"(ways split across tiles are counted once per tile); the city's own centreline length is "
+        f"{road_inside_m/1000:.0f} km"
     )
 
     # ---- land cover and trees ----
@@ -1155,10 +1168,19 @@ def main() -> None:
             "tiles": len(tile_index),
             # Stated so the app never has to estimate: total mapped centreline length inside
             # the tiles, after clipping, in kilometres.
-            "roadLengthKm": round(road_length_m / 1000, 1),
+            "roadLengthKm": round(road_inside_m / 1000, 1),
         },
         "sources": SOURCES,
     }
+    # Guard before anything on disk is touched: if the extract or the DEM did not arrive, this run
+    # must not delete the tiles of a good published city and replace them with an empty world.
+    if not landmarks or not total_buildings or not water_polys:
+        log(
+            "REFUSING TO WRITE: no landmarks, no buildings or no water were resolved, which means "
+            "the raw inputs are missing. The previously published world has been left untouched."
+        )
+        raise SystemExit(2)
+
     # Prune tiles left over from a previous layout (a wider window, a different tile size).
     # They are not in the manifest, so nothing loads them, but shipping them wastes tens of
     # megabytes and makes the published tree disagree with its own manifest.
@@ -1174,10 +1196,11 @@ def main() -> None:
     (OUT / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
     log(f"  manifest.json written ({len(json.dumps(manifest))} bytes)")
 
+
     record = {
         "generatedAt": manifest["generatedAt"],
         "stats": manifest["stats"],
-        "roadLengthKm": round(road_length_m / 1000, 1),
+        "roadLengthKm": round(road_inside_m / 1000, 1),
         "bounds": manifest["bounds"],
         "terrain": {"cell": terrain.cell, "cols": terrain.cols, "rows": terrain.rows,
                     "min": terrain.min_height, "max": terrain.max_height},
