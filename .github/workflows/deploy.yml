@@ -20,6 +20,9 @@ concurrency:
 
 jobs:
   build:
+    outputs:
+      entry_bundle: ${{ steps.verify-build.outputs.entry_bundle }}
+      manifest_generated_at: ${{ steps.verify-build.outputs.manifest_generated_at }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -111,15 +114,25 @@ jobs:
         run: npm run build
 
       - name: Verify the build output
+        id: verify-build
         run: |
           set -euo pipefail
           test -f app/dist/index.html || { echo "index.html missing"; exit 1; }
           test -f app/dist/data/manifest.json || { echo "world manifest missing"; exit 1; }
           test -d app/dist/data/tiles || { echo "tiles missing"; exit 1; }
-          echo "tiles published: $(ls app/dist/data/tiles | wc -l)"
+          tile_count=$(find app/dist/data/tiles -maxdepth 1 -name '*.json' | wc -l)
+          echo "tiles published: $tile_count"
+          test "$tile_count" -ge 150 || { echo "expected at least 150 tiles, got $tile_count"; exit 1; }
           grep -q '/arbix-islamabad/assets/' app/dist/index.html || {
             echo "asset paths are not under /arbix-islamabad/ — base path is wrong"; exit 1;
           }
+          entry_bundle=$(grep -o 'assets/index-[A-Za-z0-9_-]*[.]js' app/dist/index.html | head -1 || true)
+          test -n "$entry_bundle" || { echo "hashed entry bundle missing from index.html"; exit 1; }
+          manifest_generated_at=$(python3 -c 'import json; print(json.load(open("app/dist/data/manifest.json"))["generatedAt"])')
+          echo "entry_bundle=$entry_bundle" >> "$GITHUB_OUTPUT"
+          echo "manifest_generated_at=$manifest_generated_at" >> "$GITHUB_OUTPUT"
+          echo "bundle: $entry_bundle"
+          echo "manifest generatedAt: $manifest_generated_at"
           du -sh app/dist
 
       - name: Upload Pages artifact
@@ -138,35 +151,73 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-      # A Pages deployment can report success while the served site is stale, so the site is
-      # fetched after deploying and checked against what this run built. This turns a green run
-      # that shipped nothing into a red one.
+      # A Pages deployment can report success before the CDN has evicted the previous index and
+      # manifest. Fetch cache-busted URLs and compare them to outputs from this build; a 200 for an
+      # older bundle is not enough to call the deploy complete.
       - name: Verify the live site serves this build
+        env:
+          EXPECTED_ENTRY_BUNDLE: ${{ needs.build.outputs.entry_bundle }}
+          EXPECTED_MANIFEST_GENERATED_AT: ${{ needs.build.outputs.manifest_generated_at }}
         run: |
           set -euo pipefail
-          base="https://arbabtalha.github.io/arbix-islamabad"
-          for attempt in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$base/") || code=000
-            if [ "$code" = "200" ]; then break; fi
-            echo "attempt $attempt: index returned $code, waiting"; sleep 20
+          base="${{ steps.deployment.outputs.page_url }}"
+          base="${base%/}"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+
+          request_file() {
+            curl --silent --show-error --max-time 30 \
+              --header 'Cache-Control: no-cache, no-store' \
+              --header 'Pragma: no-cache' \
+              --output "$2" --write-out '%{http_code}' "$1" || true
+          }
+
+          index_code=000
+          asset=""
+          for attempt in $(seq 1 12); do
+            nonce="${GITHUB_RUN_ID}-${attempt}"
+            index_code=$(request_file "$base/?_deploy_verify=$nonce" "$tmp/index.html")
+            if [ "$index_code" = "200" ]; then
+              asset=$(grep -o 'assets/index-[A-Za-z0-9_-]*[.]js' "$tmp/index.html" | head -1 || true)
+              if [ "$asset" = "$EXPECTED_ENTRY_BUNDLE" ]; then break; fi
+              echo "attempt $attempt: index returned bundle '${asset:-none}', waiting for '$EXPECTED_ENTRY_BUNDLE'"
+            else
+              echo "attempt $attempt: index returned HTTP $index_code"
+            fi
+            sleep 10
           done
-          test "$code" = "200" || { echo "live site did not return 200 (got $code)"; exit 1; }
-
-          manifest=$(curl -s --retry 3 "$base/data/manifest.json")
-          tiles=$(printf '%s' "$manifest" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["stats"]["tiles"], d["generatedAt"])')
-          echo "live manifest: $tiles"
-          grep -q '"tiles"' <<<"$manifest" || { echo "live manifest is not the expected JSON"; exit 1; }
-
-          index=$(curl -s --retry 3 "$base/")
-          # Plain grep, no backslash: in a single-quoted string a literal `\.` reaches grep as
-          # an escaped backslash followed by any character, which matches nothing. That is how
-          # this check first failed, with the site perfectly healthy.
-          asset=$(printf '%s' "$index" | grep -o 'assets/index-[A-Za-z0-9_-]*[.]js' | head -1)
-          if [ -z "$asset" ]; then
-            echo "live index.html has no hashed entry bundle; first 400 bytes serve was:"
-            printf '%s' "$index" | head -c 400
+          if [ "$index_code" != "200" ] || [ "$asset" != "$EXPECTED_ENTRY_BUNDLE" ]; then
+            echo "live index did not serve this run's bundle; first 400 bytes:"
+            head -c 400 "$tmp/index.html" || true
             exit 1
           fi
-          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$base/$asset")
-          test "$code" = "200" || { echo "live bundle $asset returned $code"; exit 1; }
-          echo "live site OK: $asset"
+
+          manifest_code=000
+          live_generated_at=""
+          for attempt in $(seq 1 12); do
+            nonce="${GITHUB_RUN_ID}-${attempt}"
+            manifest_code=$(request_file "$base/data/manifest.json?_deploy_verify=$nonce" "$tmp/manifest.json")
+            if [ "$manifest_code" = "200" ]; then
+              live_generated_at=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["generatedAt"])' "$tmp/manifest.json" 2>/dev/null || true)
+              if [ "$live_generated_at" = "$EXPECTED_MANIFEST_GENERATED_AT" ]; then break; fi
+              echo "attempt $attempt: live manifest generatedAt '${live_generated_at:-invalid}', waiting for '$EXPECTED_MANIFEST_GENERATED_AT'"
+            else
+              echo "attempt $attempt: manifest returned HTTP $manifest_code"
+            fi
+            sleep 10
+          done
+          if [ "$manifest_code" != "200" ] || [ "$live_generated_at" != "$EXPECTED_MANIFEST_GENERATED_AT" ]; then
+            echo "live manifest did not match this run (HTTP $manifest_code, generatedAt '${live_generated_at:-invalid}')"
+            exit 1
+          fi
+
+          bundle_code=000
+          for attempt in $(seq 1 12); do
+            nonce="${GITHUB_RUN_ID}-${attempt}"
+            bundle_code=$(request_file "$base/$EXPECTED_ENTRY_BUNDLE?_deploy_verify=$nonce" "$tmp/entry.js")
+            if [ "$bundle_code" = "200" ]; then break; fi
+            echo "attempt $attempt: entry bundle returned HTTP $bundle_code"
+            sleep 10
+          done
+          test "$bundle_code" = "200" || { echo "entry bundle $EXPECTED_ENTRY_BUNDLE never returned 200"; exit 1; }
+          echo "live site verified: $EXPECTED_ENTRY_BUNDLE; manifest generatedAt $live_generated_at"
