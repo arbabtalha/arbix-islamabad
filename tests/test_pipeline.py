@@ -179,3 +179,199 @@ def test_manifest_stats_are_self_consistent():
     assert manifest["stats"]["roadSegments"] == sum(t["roads"] for t in manifest["tiles"])
     assert len(manifest["landmarks"]) == 8
     assert manifest["stats"]["roadLengthKm"] > 0
+
+
+# ---------------------------------------------------------------------------
+# roof honesty: the height fallback chain must stay a fallback
+# ---------------------------------------------------------------------------
+
+def test_parse_height_keeps_provenance_and_never_invents_a_roof_height():
+    """
+    Item 1 of NEXT-SESSION draws parapets, slabs and a shallow pitch from the footprint alone.
+    That is only honest if the pipeline keeps saying which numbers are measured and which are
+    the documented type default — the renderer keys the pitched cap on exactly this field.
+    Pin the whole fallback chain so a "nicer skyline" can never sneak in a made-up height.
+    """
+    from process import DEFAULT_HEIGHT_BY_KIND, FLOOR_HEIGHT_M, parse_height
+
+    # 1. A mapped height wins and says so.
+    assert parse_height({"height": "18.5 m"}, "yes", []) == (18.5, "tag:height")
+    # 2. Levels beat the type default, at the documented storey height.
+    h, src = parse_height({"building:levels": "4"}, "yes", [])
+    assert src == "tag:levels"
+    assert h == pytest.approx(4 * FLOOR_HEIGHT_M)
+    # 3. No tags: the documented type default, labelled as an estimate.
+    assert parse_height({}, "mosque", []) == (DEFAULT_HEIGHT_BY_KIND["mosque"], "estimate:type")
+    # 4. Nothing known at all: the context median, still an estimate, never a random number.
+    h, src = parse_height({}, "unclassifiable-thing", [7.0, 9.0, 11.0])
+    assert (h, src) == (9.0, "estimate:context")
+    # 5. Deterministic: the same tags and neighbours give the same answer every call.
+    assert parse_height({}, "house", [6.0, 7.0]) == parse_height({}, "house", [6.0, 7.0])
+    assert parse_height({}, "yes", []) == (9.0, "estimate:type")
+
+    # 6. Nonsense tags fall through to the documented default instead of producing a height.
+    for bad in ("", "tall", "-5", "0", "9999"):
+        assert parse_height({"height": bad}, "yes", []) == (9.0, "estimate:type")
+
+
+# ---------------------------------------------------------------------------
+# ground land cover: the polygons the pipeline used to classify and discard
+# ---------------------------------------------------------------------------
+
+def test_land_cover_survives_the_tile_clip():
+    """
+    Item 4 of NEXT-SESSION. Land cover used to be emitted only into the tile holding its
+    centroid, so a park straddling a tile edge silently vanished from every other tile it
+    touched. `clip_surface_rings` must hand each tile its own real piece of the polygon.
+    """
+    from shapely.geometry import Polygon, box
+
+    from process import LAND_COVER_CLIP_M, clip_surface_rings
+
+    park = Polygon([(900, 400), (1200, 400), (1200, 600), (900, 600)])  # 60,000 m²
+    left = box(0, 0, 950 + LAND_COVER_CLIP_M, 950 + LAND_COVER_CLIP_M)
+    right = box(950 - LAND_COVER_CLIP_M, 0, 1900, 950 + LAND_COVER_CLIP_M)
+
+    def area_of(groups):
+        total = 0.0
+        for group in groups:
+            ring = group[0]
+            n = len(ring) // 2
+            a = 0.0
+            for i in range(n):
+                j = (i + 1) % n
+                a += ring[i * 2] * ring[j * 2 + 1] - ring[j * 2] * ring[i * 2 + 1]
+            total += abs(a / 2)
+        return total
+
+    left_groups = clip_surface_rings(park, left)
+    right_groups = clip_surface_rings(park, right)
+    assert left_groups and right_groups, "both tiles the park touches must receive a piece"
+    # Each side is cut at 950 + the overlap margin; the overlap is deliberate so the renderer
+    # can stitch across the seam, so both pieces reach past x=950 and their sum exceeds 60,000.
+    assert area_of(left_groups) > 10000
+    assert area_of(right_groups) > 10000
+    assert area_of(left_groups) + area_of(right_groups) > park.area
+
+
+def test_park_paths_follow_the_mapped_surface():
+    """
+    A walk inside a park is derived from the park's own geometry: the long axis of its
+    minimum-area rectangle through the centroid, kept 2 m off the boundary. A lawn too small
+    for one gets no path, because a scrape is not a walk.
+    """
+    from shapely.geometry import Point, Polygon
+
+    from process import park_paths
+
+    park = Polygon([(0, 0), (200, 0), (200, 120), (0, 120)])
+    line = park_paths(park)
+    assert len(line) >= 4, "a 200 x 120 m park must get a path"
+    pts = [(line[i], line[i + 1]) for i in range(0, len(line), 2)]
+    assert all(park.contains(Point(p)) for p in pts), "the walk must stay inside the park"
+    assert abs(pts[0][1] - pts[-1][1]) < 1e-6 or abs(pts[0][0] - pts[-1][0]) < 1e-6
+
+    assert park_paths(Polygon([(0, 0), (30, 0), (30, 20), (0, 20)])) == [], "no path on a scrape"
+
+
+def test_land_cover_relations_are_read_for_tags_on_the_relation():
+    """
+    A park mapped as a multipolygon relation carries its tags on the relation and its geometry
+    on untagged outer ways — the same shape that once lost every lake. The processor has to
+    iterate relations for land cover too, not only ways, so pin that in the source the way the
+    landmark test pins LANDMARK_SPEC: the emitter must resolve relation members by id.
+    """
+    import process
+
+    source = (ROOT / "pipeline" / "process.py").read_text(encoding="utf-8")
+    cover_block = source[source.index("== vegetation =="):source.index("land cover placed")]
+    assert "for rel in osm_rels" in cover_block, "land cover never reads relations: parks mapped as relations are dropped"
+    assert "relation_area_polygon(rel)" in cover_block, "relation geometry must be assembled from its outer ways"
+    assert "land_cover_kind" in cover_block, "ways and relations must share one classifier"
+    # and the per-tile writer must clip, or a park on a tile edge vanishes from its neighbours
+    assert "clip_surface_rings(" in cover_block
+    assert process.LAND_COVER_CLIP_M >= 20, "the overlap margin must span a road width"
+    assert "path" in cover_block and "park_paths(" in cover_block, "walkable areas must emit their path"
+
+
+# ---------------------------------------------------------------------------
+# barriers: mapped walls, fences and gates
+# ---------------------------------------------------------------------------
+
+def test_barrier_kind_classifies_walls_and_gates_apart():
+    """
+    `barrier=wall` is an enclosing line and must become a wall; `barrier=gate|bollard` is a
+    line obstruction and must never become one, or a road full of bollards turns into a fence.
+    """
+    import process
+
+    assert process.barrier_kind({"barrier": "wall"}) == "wall"
+    assert process.barrier_kind({"barrier": "fence"}) == "fence"
+    assert process.barrier_kind({"barrier": "hedge"}) == "hedge"
+    assert process.barrier_kind({"man_made": "wall"}) == "wall"
+    assert process.barrier_kind({"barrier": "gate"}) == "gate"
+    assert process.barrier_kind({"barrier": "bollard"}) == "bollard"
+    assert process.barrier_kind({"highway": "residential"}) is None
+
+
+def test_barrier_dimensions_use_the_map_and_record_when_they_guess():
+    """
+    A mapped `height` must win; without one the kind's default applies and the caller is told
+    the height was *not* mapped (`height_was_mapped == False`). Nothing is randomised.
+    """
+    import process
+
+    height, thickness, mapped = process.barrier_dimensions({"height": "3.2", "width": "0.5"}, "wall")
+    assert (height, thickness, mapped) == (3.2, 0.5, True)
+
+    height, thickness, mapped = process.barrier_dimensions({}, "wall")
+    assert height == process.BARRIER_DEFAULT_HEIGHT["wall"]
+    assert mapped is False
+
+    # a bare `height` tag on a fence is still the map's number, not the default
+    height, _, mapped = process.barrier_dimensions({"height": "2.7 m"}, "fence")
+    assert height == 2.7 and mapped is True
+
+    # junk heights fall back to the documented default rather than crashing
+    height, _, mapped = process.barrier_dimensions({"height": "tall"}, "hedge")
+    assert height == process.BARRIER_DEFAULT_HEIGHT["hedge"] and mapped is False
+
+
+def test_barrier_stage_is_wired_into_the_tile_writer():
+    """
+    The processor must actually emit barriers into each tile and count them: a stage that reads
+    the extract but never writes a tile is exactly the bug this item exists to fix.
+    """
+    import process
+
+    source = (ROOT / "pipeline" / "process.py").read_text(encoding="utf-8")
+    assert '"barriers": []' in source
+    assert 'tiles[tile_id(i, j)]["barriers"].append(feat)' in source
+    assert '"barriers": barrier_count' in source
+    # and the tile writer must dedupe them the way it dedupes roads
+    assert 'data["barriers"] = dedupe_barriers(data["barriers"])' in source
+    assert "def dedupe_barriers(" in source
+    # the downloader must fetch the layer, or a fresh build has no barriers at all
+    downloader = (ROOT / "pipeline" / "download.py").read_text(encoding="utf-8")
+    assert '"barriers"' in downloader and 'way["barrier"]' in downloader
+    assert '"barrier", "material", "access", "wall:height"' in downloader
+
+
+def test_point_barriers_have_defaults_too():
+    """
+    A `gate` is a point barrier, but it still needs a height and a thickness default — the first
+    cut of this table had only the wall classes and `barrier_dimensions({}, 'gate')` raised
+    KeyError, which would have crashed the whole city build on the first mapped gate.
+    """
+    import process
+
+    for kind in process.BARRIER_POINT_KINDS:
+        height, thickness, mapped = process.barrier_dimensions({}, kind)
+        assert height > 0 and thickness > 0, f"{kind} must have documented defaults"
+        assert mapped is False
+        # and a point kind must never be treated as an enclosing wall
+        assert kind not in process.BARRIER_AREA_KINDS
+
+    for kind in process.BARRIER_AREA_KINDS:
+        height, thickness, _ = process.barrier_dimensions({}, kind)
+        assert height > 0 and thickness > 0

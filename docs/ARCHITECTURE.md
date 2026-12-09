@@ -157,18 +157,173 @@ is a material response to real geometry.
 ### 4.3 Buildings
 
 OSM footprints are extruded with a shared batched builder: walls split into per-storey strips of
-3.2 m with alternating shade and a hairline slab edge, then a flat roof. Storey banding gives
-scale at walking distance without manufacturing window geometry that the data does not contain.
-The batch is capped by triangle budget and the cap is reported, not hidden.
+3.2 m with alternating shade and a hairline slab edge, then a roof. Recessed window openings are
+derived deterministically from footprint bays and documented storeys; the renderer does not invent
+heights or random facade details. The batch is capped by a triangle budget and the cap is reported,
+not hidden.
+
+Roofs are geometry, built from the footprint and the documented top (`height`, `heightSource`),
+never from a random number:
+
+* **Slab lip** — a 0.35 m overhang whose visible top face *is* the roofline at the documented
+  top; the lip hangs 0.16 m **downward**, so the roof never adds height the data does not have.
+* **Parapet (کنارہ)** — for flat roofs, a 0.35 m-wide ring 0.6 m high, inset from the facade.
+  It is a roof part, not a storey, and the only thing above the documented top.
+* **Shallow pitch (ہلکی ڈھلوان)** — a shallow cone (0.9 m rise) from the slab eave to a single
+  apex, drawn only where the data allows it: a four-corner footprint, **no** mapped
+  `height`/`building:levels` (so the box was flat *by assumption*), a domestic footprint area
+  (25–240 m²), and a footprint kind OSM uses for houses (`house`, `detached`,
+  `semidetached_house`, `hut`). `yes` — 95% of this city — is deliberately excluded: the tag
+  does not claim a pitched roof. In today's published world 21 of 5,010 buildings qualify; the
+  count is reported in the build record, never padded.
+
+Every new roof surface is wound through a helper that recomputes the face normal and checks it
+against the direction it must face (up for decks and caps, outward for fascia, inward for parapet
+inner faces, down for slab undersides), so a mis-read OSM ring direction cannot produce a black or
+invisible roof. The per-tile triangle cost rises from ~370k to ~711k across the 154 published
+tiles; the busiest tile is 56,091 triangles, well inside the 420,000 cap, and no building was
+dropped.
+
+**Windows are geometry.** Each wall bay (one footprint edge) is cut into floor-height strips by
+the same documented storeys the extrusion uses, and one opening is centred in each strip:
+width = 45% of the bay clamped to 1.1–3.4 m, sill 0.9 m, clear height 1.5 m, glass plane 0.14 m
+behind the facade. Piers, spandrels, sill, head and two jambs are all separate triangles in the
+same merged geometry — the wall is not a plane with a shader pattern on it. Rules that keep it
+honest:
+
+* bays shorter than 4 m stay solid (4,267 such bays in the published world), and corners are
+  never in a bay, so no window floats on a corner;
+* upper floors are glazed only when `heightSource` is `tag:*` or `estimate:type`; where it is
+  `estimate:context` — a neighbouring median, not this building's height — only the ground floor
+  is glazed;
+* jambs and returns use the wall tint (frame), the pane is the only dark material, so a 12.6 cm
+  recess cannot render as a black hole.
+
+With windows the 154 published tiles total 2.04 M triangles (from 0.71 M), the busiest tile is
+167,007 (02_05, 492 buildings), and nothing is dropped by the 420,000 cap. Window geometry is the
+dominant cost, so it is the first thing to give back if the cap is ever lowered: set
+`windows.minBay` higher, or build with `maxTriangles` per tile.
+
+**Balconies and ledges** are gated the same way. A balcony appears only on a footprint kind OSM
+uses for multi-storey homes (`apartments`, `residential`, `hostel`) that has **at least three
+documented storeys** — a blank `yes` building never gets one, for the same reason it never gets a
+pitched roof. Where it applies, one balcony per storey from floor 2 up (never the ground floor,
+where it would be a plinth; capped at 4) hangs on the widest window bay so corners never cut it:
+a slab, an underside, a fascia, a railing with two returns and a cap, and two brackets down the
+wall. A **sill ledge** sits under every window the building actually received, and a string
+course caps every 4th floor; both project only 7 cm, so they read as bands rather than shelves,
+and they are safe on any footprint because they never cross an opening. Published world: 179
+balconies and 73,767 ledges; all 154 tiles total 2.48 M triangles, busiest tile 203,979, still
+nothing dropped.
+
+**Ground land cover** is drawn from the same classification the trees are placed from. The
+pipeline reads `leisure=park`, `landuse=grass`, `natural=wood`, `natural=scrub`,
+`leisure=pitch`, `landuse=cemetery` and friends for both ways and multipolygon relations, clips
+each polygon to every tile it touches (with a 40 m overlap so the two tiles can stitch), and
+publishes `{rings: [outer, ...holes], kind}`. Holes are kept: a pond inside a lawn stays a hole.
+A walkable surface over 2,000 m² additionally gets **one mapped path** — the long axis of the
+polygon's own minimum-area rectangle through its centroid, kept 2 m off the boundary — so a park
+has a way through it without anyone inventing a trail network.
+
+The app drapes each polygon on the **rendered terrain mesh**, not on the bilinear field:
+`sampler.triangleHeightAt` reproduces the plane of the `PlaneGeometry` triangle under any point.
+On the Margalla slopes the bilinear field and the visible mesh disagree by up to 4.8 m, so a
+cover lifted off the field alone sinks under the hill in one half of every cell; with the mesh's
+own triangles the discrepancy is 0 (verified against a real `PlaneGeometry` in
+`app/tests/terrain.test.ts`). The cover itself is cut at the terrain's cell edges **only where
+the cell folds** (its four corner heights more than 1 m off one plane, scaled by tilt), and a
+folding cell's pieces are also cut on the cell's own diagonal — a flat lawn stays two triangles,
+a hillside wood is subdivided until each piece is exactly one flat mesh face. Draw order is one merged mesh per tile plus one for the paths, both with a polygon offset
+below the roads' lift, so a road across a lawn still wins.
+
+Published world: 172 land-cover features in 63 of 154 tiles (grass 85, forest 66, scrub 11,
+cemetery 10; no park or pitch tag exists in this extract), 336,297 triangles in total — the
+largest single tile is 63,510 (`07_08`, the 10.8 km² forest on the slope), still far inside the
+420,000 cap. A 2 m interior sample of every feature in `07_02` finds **0.000 % uncovered**: the
+cover is closed, and its winding is oriented +Y per triangle (a first cut emitted 7,396
+back-facing triangles, which read as white slivers in the depth test). Note that the current revision of
+`public/data/tiles` was published before the per-tile clip existed; the renderer clips rings to
+its own tile box, so those pre-fix polygons cannot paint their neighbours, but re-running the
+pipeline with the new writer is what puts the missing relations' parks into the tiles.
+
+**Terrain drape correction:** Earlier, `BuildingBatch` and `RoadNetwork` sampled `heightAt`,
+the bilinear field, while the viewer sees the terrain's flat `PlaneGeometry` triangles. Both now
+sample `sampler.triangleHeightAt` (the rendered mesh). A building takes the **highest point under
+the whole footprint**, so no corner of a hillside building sinks into the slope. Measured on the
+published city across all 5,010 footprints, bilinear and mesh differ by at most **0.47 m** (mean
+0.07 m) at building corners — the 4.8 m figure belongs to land cover on the Margalla slopes, not
+to buildings, whose footprints are small enough to stay inside one or two terrain cells. Roads
+needed adaptive subdivision as well; see §4.4.
 
 ### 4.4 Roads and water
 
 Road centrelines become ribbons of the class's mapped width, laid on the terrain with a small
-lift and polygon offset so they never z-fight. Junctions overlap flat, which reads correctly at
-a shallow angle. Water surfaces are triangulated polygons with a two-octave world-space ripple
-driven by a uniform, disabled entirely on the low preset.
+lift (`LIFT = 0.45 m`) and polygon offset so they never z-fight. Junctions overlap flat, which
+reads correctly at a shallow angle.
 
-### 4.5 Camera and control
+Ribbon geometry samples `triangleHeightAt`, the plane of the terrain **mesh** triangle the eye
+actually sees, not the bilinear field: on the Margalla slopes the two disagree — bilinear is a
+smooth interpolation of the same four corner heights, while the mesh is two flat triangles per
+22 m cell, and the ground crosses the diagonal. Measured on the published city with the old
+bilinear code, the terrain poked through the road surface at **3.07 %** of ribbon samples, worst
+**18.29 m**.
+
+Long segments are subdivided only where the ground demands it (`adaptiveSteps`): the segment is
+tried whole first, then split into n = 1, 2, 3 … pieces until every emitted triangle's plane is
+within `ROAD_DRAPE_TOL_M = 0.4 m` of the terrain under it — the same order as the lift, so a
+smaller deviation is physically invisible. **The probe samples the two triangles the ribbon is
+actually emitted as**, not the quad's bilinear plane; the quad diagonal (A→C) is nearly the whole
+segment on a long way, so two 364 m edges are anchored at their own corners and the quad's centre
+can look flat while the triangle is metres off. That mistake cost 191 % extra triangles before it
+was caught. Cuts are capped at `ROAD_STEP_M = 12 m`.
+
+With both fixes the terrain pokes through the road at **0.062 %** of samples, worst **2.03 m**
+(a single 2 m-wide dirt path crossing a terrain-cell diagonal, where no flat panel can help), at
+**+34 %** road triangles (432,460 → 578,136). Road junctions still overlap rather than being
+stitched; that reads as a junction at a shallow angle, and stitching a slope would not.
+
+Water surfaces are triangulated polygons with a two-octave world-space ripple driven by a
+uniform, disabled entirely on the low preset.
+
+### 4.5 Walls and gates
+
+OSM `barrier=*` ways (and `man_made=wall`) become swept walls, fences and hedges standing on the
+terrain. The processor classifies each way into the same two families the renderer uses:
+
+- **area barriers** — `wall`, `city_wall`, `retaining_wall`, `wall_and_tree_row`, `fence`, `hedge`,
+  `ditch`: mapped lines rendered as swept wall/fence/hedge geometry at the mapped or documented
+  default height.
+- **point barriers** — `gate`, `bollard`, `lift_gate`, `swing_gate`, `jersey_barrier`: a short bar
+  along the mapped line. These are capped at **1.1 m** and never become a fence, because a road
+  with mapped bollards must not turn into a walled corridor.
+
+Height is the mapped `height` (or `wall:height`) when present, otherwise the kind's documented
+default — `wall` 2.2 m, `city_wall` 2.6, `retaining_wall` 1.4, `wall_and_tree_row` 2.4, `fence`
+1.8, `hedge` 1.5, `ditch` 0.8; point bars 0.9–1.1 m. **Nothing is randomised.** The measured data
+is sparse: in the play area 34 barrier ways carry only 2 height tags, so on today's extract almost
+every wall is drawn at a default. That is a documented guess and the report says so.
+
+Each panel is swept as a box: two side faces plus a coping, six triangles per segment, with the
+foot following `triangleHeightAt` and a 0.25 m embed so no gap opens on a slope. **Long mapped
+runs are subdivided** at `SEGMENT_STEP_M = 32 m`: an OSM wall can be 600 m of gentle slope, and
+sweeping it as one level-topped panel made a 5 m wall stand 16 m tall at the downhill end (this
+was a real bug caught before the item was reported, and there is now a test that pins it).
+
+A mapped gate cuts a **3 m gap** in the wall it sits on. The gate's midpoint is projected onto the
+wall's line; if it lands within 12 m the wall is split at that point. Two layouts occur on the
+ground and both are handled: a gate *inside* a wall way, and a gate drawn as its **own short way
+that butts onto the wall's end** (the published data has this: `wall 4813.36,0 → 4750,0` with
+`gate 4816.61,0 → 4817.5,0` continuing the same line). A strict "inside the wall" test threw every
+real gate away and drew every wall shut; the end case now cuts inward from the end. A gate further
+than 12 m from any wall opens nothing, which is correct — most of the mapped gates in this extract
+are standalone neighborhood gates in open ground.
+
+Per tile the geometry is batched into at most three meshes — `hedge`, `wall`, `gate` — with
+`DoubleSide`, `polygonOffset −2` and shadows on. Triangles: **25,428** across 60 tiles,
+max 1,632 (`11_03`), max 2 meshes per tile. These additions are visual only for now: walking
+collision still blocks on building footprints and does not yet block on barrier geometry.
+
+### 4.6 Camera and control
 
 Three modes: `attract` (scripted flyover for the title screen), `walk` (pointer-lock or touch
 look, gravity, collision, jump) and `fly` (free 6-DoF). Switching modes preserves position so

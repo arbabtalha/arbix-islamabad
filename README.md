@@ -30,6 +30,11 @@ version of this README quoted 4,990 km because the pipeline summed each way once
 touched, with a half-tile margin; that is a geometry count, not a road count, and it was wrong by
 about three times.
 
+The renderer also adds rule-based roof geometry, recessed windows and data-gated balconies, plus
+mapped ground cover and walls/gates. Roads and building bases now follow the rendered terrain
+triangles instead of a separate smooth height interpolation. These details use documented OSM
+attributes and deterministic geometry rules; they do not randomise or claim unknown building heights.
+
 ## Controls
 
 | | |
@@ -51,7 +56,7 @@ render scale automatically.
 ```bash
 cd app
 npm ci
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173/arbix-islamabad/
 ```
 
 The published world is committed under `app/public/data`, so the game runs without touching the
@@ -79,24 +84,17 @@ tile tree. About six minutes.
 
 ## Verification
 
-What has actually been run:
+Checks run for this checkout:
 
-- `npm run typecheck`, `npm test` (20 tests, including three that assert every generated surface
-  faces `+Y`) and `python -m pytest tests/test_pipeline.py` (8 tests pinning the frame sign, the
-  surface winding, multipolygon lake assembly and the landmark source labels) all pass.
-- `npm run build` passes locally and in CI.
-- The deploy workflow ran end to end from `main`: world built from the Geofabrik extract and SRTM,
-  app built, artefact verified, Pages deployed.
-- The published site was fetched and served the app, its `assets/index-*.js`, its data manifest and
-  its tiles. The manifest served reported the `generatedAt` timestamp of that build.
-- The world was checked visually during development by rendering the built app headlessly at
-  street level, from the air, over Rawal Lake and over Faisal Mosque, which is how three winding
-  bugs and a too-dark lighting rig were found.
+- `npm run typecheck`, `npm test` (87 tests) and `.venv/bin/python -m pytest tests/test_pipeline.py -q`
+  (16 tests) pass.
+- `VITE_BASE=/arbix-islamabad/ npm run build` passes locally.
+- The local Vite preview serves the game and the updated world manifest successfully.
 
-What has **not** been run: an interactive frame-rate measurement on real hardware. The frame
-counters in the screenshots came from a software rasteriser (SwiftShader), so they are a lower
-bound and are not quoted anywhere as performance figures. The quality presets were set from
-triangle and draw-call budgets, not from a measured profile.
+Not yet run for this branch: the GitHub Pages deployment workflow or an interactive frame-rate
+measurement on real hardware. The live site is updated only when these changes reach `main` and
+the Pages workflow completes; the quality presets are based on geometry and draw-call budgets,
+not on a measured hardware profile.
 
 ## Documentation
 
