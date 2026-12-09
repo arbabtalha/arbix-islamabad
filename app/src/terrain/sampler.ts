@@ -54,6 +54,37 @@ export class TerrainSampler {
     return a * (1 - fz) + b * fz;
   }
 
+  /**
+   * Elevation on the rendered terrain *mesh*, not on the bilinear field.
+   *
+   * `heightAt` interpolates the grid bilinearly, but the terrain mesh is built from
+   * `PlaneGeometry`, which splits every cell along the h00–h11 diagonal into two flat
+   * triangles. On the Margalla slopes the two surfaces differ by up to ~5 m, so anything
+   * draped flat on the ground — roads, land cover — must use the same triangles the eye sees
+   * or it will sink under the hillside at one edge of every cell and float at the other.
+   */
+  triangleHeightAt(x: number, z: number): number {
+    const gx = (x - this.x0) / this.cell;
+    const gz = (z - this.z0) / this.cell;
+    const cx = Math.min(this.cols - 1, Math.max(0, gx));
+    const cz = Math.min(this.rows - 1, Math.max(0, gz));
+    const ix = Math.min(this.cols - 2, Math.floor(cx));
+    const iz = Math.min(this.rows - 2, Math.floor(cz));
+    const fx = cx - ix;
+    const fz = cz - iz;
+    const i00 = iz * this.cols + ix;
+    const h00 = this.h[i00];
+    const h10 = this.h[i00 + 1];
+    const h01 = this.h[i00 + this.cols];
+    const h11 = this.h[i00 + this.cols + 1];
+    // PlaneGeometry splits each cell along the h01–h10 edge into (h00, h01, h10) below and
+    // (h01, h11, h10) above, which is the fx + fz = 1 diagonal in cell coordinates.
+    if (fx + fz <= 1) {
+      return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+    }
+    return h11 - (h11 - h01) * (1 - fx) - (h11 - h10) * (1 - fz);
+  }
+
   /** Surface normal, useful for slope-aware placement. */
   normalAt(x: number, z: number): { x: number; y: number; z: number } {
     const d = this.cell;

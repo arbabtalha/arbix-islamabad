@@ -5,6 +5,8 @@ import { buildBuildingBatch } from '../buildings/BuildingBatch.ts';
 import { buildRoadNetwork } from '../roads/RoadNetwork.ts';
 import { buildWater } from '../roads/Water.ts';
 import { buildTreeField } from '../vegetation/TreeField.ts';
+import { buildSurfaceField } from '../ground/SurfaceField.ts';
+import { buildBarrierField } from '../barriers/BarrierField.ts';
 import type { TerrainSampler } from '../terrain/sampler.ts';
 import type { QualitySettings } from '../engine/Quality.ts';
 import type { CollisionField } from '../physics/Collision.ts';
@@ -12,10 +14,11 @@ import type { CollisionField } from '../physics/Collision.ts';
 /**
  * Streaming tiles.
  *
- * Tiles are 750 m squares of real geography. The manager keeps a ring of them loaded around
- * the focus point and frees anything beyond the ring, so memory stays flat while walking
- * across the city. Each tile holds three merged meshes (buildings, roads, vegetation), which
- * keeps a full ring at well under a hundred draw calls.
+ * Tiles are 950 m squares of real geography. The manager keeps a ring of them loaded around
+ * the focus point and frees anything beyond the ring, so memory stays bounded while walking
+ * across the city. Static geometry is batched by tile and layer (buildings, roads, vegetation,
+ * water, land cover and barriers), so draw cost follows visible layers rather than individual
+ * OSM features.
  */
 
 export interface TileRuntime {
@@ -26,6 +29,8 @@ export interface TileRuntime {
   water: THREE.Group | null;
   waterTick: ((t: number) => void) | null;
   trees: THREE.Group | null;
+  ground: THREE.Group | null;
+  barriers: THREE.Group | null;
   loadedAt: number;
   lastSeen: number;
 }
@@ -125,6 +130,20 @@ export class TileManager {
       const trees = buildTreeField(data.trees, this.sampler, this.quality.treeDensity);
       group.add(trees);
 
+      // Land cover: parks, lawns, grass and the mapped paths through them, clipped to this
+      // tile's own box. Pre-fix tiles carry whole polygons in one tile, so the clip is what
+      // keeps a 20 km² forest from painting the neighbours.
+      const ground = buildSurfaceField(
+        data.surfaces ?? [],
+        this.sampler,
+        this.manifest?.tiles.find((t) => t.id === id)?.bounds,
+      ).group;
+      group.add(ground);
+
+      // Mapped walls, fences, hedges and gates: the boundaries the city is actually made of.
+      const barriers = buildBarrierField(data.barriers ?? [], this.sampler).group;
+      group.add(barriers);
+
       this.group.add(group);
       this.tiles.set(id, {
         data,
@@ -134,6 +153,8 @@ export class TileManager {
         water,
         waterTick: waterLayer.tick,
         trees,
+        ground,
+        barriers,
         loadedAt: performance.now(),
         lastSeen: performance.now(),
       });
@@ -145,7 +166,7 @@ export class TileManager {
 
   unload(id: string, t: TileRuntime): void {
     this.group.remove(t.group);
-    for (const child of [t.buildings, t.roads, t.water, t.trees]) {
+    for (const child of [t.buildings, t.roads, t.water, t.trees, t.ground, t.barriers]) {
       child?.traverse((o) => {
         if (o instanceof THREE.Mesh || o instanceof THREE.InstancedMesh) {
           o.geometry.dispose();

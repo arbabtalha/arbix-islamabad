@@ -82,10 +82,39 @@ export interface TreeFeature {
   variant: number;
 }
 
+/**
+ * Ground land cover, emitted by the pipeline from the same OSM tags the trees are placed from.
+ *
+ * A polygon feature carries `rings`; a walkable path through a lawn or park carries `points`
+ * (a flat [x, z, ...] polyline laid along the park's own longest clear chord). The two never
+ * appear together, which is why both are optional.
+ */
 export interface SurfaceFeature {
-  rings: number[][];
-  kind: 'park' | 'forest' | 'grass' | 'scrub' | 'pitch' | 'cemetery';
+  rings?: number[][];
+  points?: number[];
+  kind: 'park' | 'forest' | 'grass' | 'scrub' | 'pitch' | 'cemetery' | 'path';
   name?: string;
+}
+
+/**
+ * A mapped wall, fence, hedge or gate, swept along its own OSM centreline.
+ *
+ * `height` and `thickness` are the pipeline's documented numbers: read from the way's own
+ * `height`/`width` tags where the map has them, otherwise the kind's default. Nothing is
+ * randomised, and the tile-level stats record how many walls were guessed (`heightSource` in
+ * spirit: a wall's height is either mapped or a stated default).
+ */
+export interface BarrierFeature {
+  kind: 'wall' | 'city_wall' | 'retaining_wall' | 'wall_and_tree_row' | 'fence' | 'hedge'
+    | 'ditch' | 'gate' | 'bollard' | 'lift_gate' | 'swing_gate' | 'jersey_barrier';
+  /** Metres above the ground. */
+  height: number;
+  /** Wall thickness in metres (the box's width). */
+  thickness: number;
+  /** Flat [x, z, x, z, ...] centreline, already clipped to the tile with overlap. */
+  points: number[];
+  material?: string;
+  access?: string;
 }
 
 export interface TileData {
@@ -97,6 +126,7 @@ export interface TileData {
   water: WaterFeature[];
   trees: TreeFeature[];
   surfaces: SurfaceFeature[];
+  barriers?: BarrierFeature[];
 }
 
 export interface LandmarkData {

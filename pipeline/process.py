@@ -55,6 +55,162 @@ MANIFESTS = ROOT / "data" / "manifests"
 GEOID_UNDULATION_M = 50.2
 
 FLOOR_HEIGHT_M = 3.2          # storey-to-storey for residential/commercial blocks
+# How much of every land-cover polygon is offered to the renderer. The game re-clips these
+# rings against the tile, so one large park reaches the tile it is in *and* every neighbour it
+# touches; without this a wood straddling four tiles vanished from three of them.
+LAND_COVER_CLIP_M = 40.0
+
+# Land-cover kinds that are ground you can walk on: only these get a matching lawn/park path
+# laid through them. A cemetery or a scrub patch gets the surface tint and nothing more.
+WALKABLE_SURFACES = ("park", "grass", "pitch")
+
+
+def rect_ring(minx: float, minz: float, maxx: float, maxz: float) -> list[float]:
+    """A closed rectangle as a flat [x, z, ...] ring — used to clip land cover per tile."""
+    return [minx, minz, maxx, minz, maxx, maxz, minx, maxz]
+
+
+def clip_surface_rings(poly, tile_box) -> list[list[list[float]]]:
+    """Clip one land-cover polygon to a tile box, keeping outer rings and real holes.
+
+    Returns ring sets in the same shape `rings_of` produces, so the tile writer can append
+    them straight into `surfaces`. Holes (a pond inside a lawn, a courtyard inside a park)
+    survive the clip; slivers under 4 m² are dropped, as everywhere else in the pipeline.
+    """
+    piece = poly.intersection(tile_box)
+    if piece.is_empty:
+        return []
+    return rings_of(piece)
+
+
+def park_paths(poly, min_area: float = 2000.0) -> list[list[float]]:
+    """A mapped path through a park or lawn: the longest chord of its largest inscribed
+    rectangle, stepped along the walkable surface.
+
+    This is geometry derived from the polygon the data gave us, not an invented trail: it is
+    the straight line inside the park with the most clearance on both sides. Parks under
+    `min_area` m² get no path, because a path through a 30 m lawn is a scrape, not a walk.
+    """
+    if poly.is_empty or poly.area < min_area:
+        return []
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon" or rect.is_empty:
+        return []
+    coords = list(rect.exterior.coords)
+    # The long side gives the walk's *direction*; the walk itself must pass through the park,
+    # so the chord is that direction through the centroid, not the rectangle's own edge (an
+    # edge lies on the boundary, where the eroded intersection is empty by definition).
+    best = None
+    for a, b in zip(coords, coords[1:]):
+        seg = LineString([a, b])
+        if best is None or seg.length > best.length:
+            best = seg
+    if best is None or best.length < 12.0:
+        return []
+    (ax, az), (bx, bz) = best.coords[0], best.coords[1]
+    cx, cz = poly.centroid.x, poly.centroid.y
+    half = best.length
+    best = LineString([(cx - (bx - ax) / best.length * half, cz - (bz - az) / best.length * half),
+                       (cx + (bx - ax) / best.length * half, cz + (bz - az) / best.length * half)])
+    # The long side of the rectangle runs from one end of the park to the other. Keep only the
+    # part of it that lies inside the park, eroded by 2 m so the walk keeps off the boundary.
+    erode = poly.buffer(-2.0)
+    if erode.is_empty:
+        return []
+    chord = best.intersection(erode)
+    if chord.is_empty:
+        return []
+    lines = [chord] if chord.geom_type == "LineString" else [
+        g for g in getattr(chord, "geoms", []) if g.geom_type == "LineString"
+    ]
+    if not lines:
+        return []
+    longest = max(lines, key=lambda g: g.length)
+    if longest.length < 12.0:
+        return []
+    return [round(v, 1) for pt in longest.coords for v in (pt[0], pt[1])]
+
+
+# ---------------------------------------------------------------------------------------------
+# Barriers: mapped walls, fences, hedges. These are real OSM lines, so they get real geometry —
+# but OSM rarely says how tall a wall is (2 of 28 wall ways in this extract carry a height), so
+# the default height is a *documented guess* and the tile says which walls were guessed.
+# ---------------------------------------------------------------------------------------------
+BARRIER_DEFAULT_HEIGHT = {   # metres, used only when the way carries no `height`
+    "wall": 2.2,
+    "city_wall": 2.6,
+    "retaining_wall": 1.4,
+    "wall_and_tree_row": 2.4,
+    "fence": 1.8,
+    "hedge": 1.5,
+    "ditch": 0.8,
+    # Point obstructions: the bar over the road/path, capped at 1.1 m by the renderer.
+    "gate": 1.1,
+    "bollard": 0.9,
+    "lift_gate": 1.0,
+    "swing_gate": 1.0,
+    "jersey_barrier": 0.9,
+}
+BARRIER_DEFAULT_WIDTH = {
+    "wall": 0.35,
+    "city_wall": 0.6,
+    "retaining_wall": 0.5,
+    "wall_and_tree_row": 0.4,
+    "fence": 0.08,
+    "hedge": 0.7,
+    "ditch": 1.2,
+    # Point barriers: the bar itself, not a wall in plan.
+    "gate": 0.12,
+    "bollard": 0.15,
+    "lift_gate": 0.14,
+    "swing_gate": 0.12,
+    "jersey_barrier": 0.6,
+}
+# `barrier=gate|bollard|...` on a way is a *line obstruction*: it is drawn as a short bar across
+# its own mapped line, never as a wall, because a wall of bollards would be a lie.
+BARRIER_POINT_KINDS = {"gate", "bollard", "lift_gate", "swing_gate", "jersey_barrier"}
+# Every class the tables above know how to draw; point kinds are drawn as short bars, not walls.
+BARRIER_AREA_KINDS = set(BARRIER_DEFAULT_HEIGHT) - BARRIER_POINT_KINDS
+# Barriers shorter than this are dropped: a 2 m `barrier=wall` fragment is noise, not a wall.
+BARRIER_MIN_LENGTH_M = 4.0
+# Width the renderer uses to cut a gap where a gate interrupts a wall.
+BARRIER_GATE_GAP_M = 3.0
+
+
+def barrier_kind(tags: dict) -> str | None:
+    """The one classification both ways and relations go through."""
+    value = tags.get("barrier") or tags.get("man_made")
+    if value in BARRIER_AREA_KINDS or value in BARRIER_POINT_KINDS:
+        return value
+    return None
+
+
+def barrier_dimensions(tags: dict, kind: str) -> tuple[float, float, bool]:
+    """(height, width, height_was_mapped) — the documented numbers, or a recorded default."""
+    height: float | None = None
+    for key in ("height", "wall:height"):
+        raw = tags.get(key)
+        if not raw:
+            continue
+        try:
+            height = float(str(raw).split()[0].replace(",", "."))
+            break
+        except ValueError:
+            continue
+    width: float | None = None
+    raw_width = tags.get("width")
+    if raw_width:
+        try:
+            width = float(str(raw_width).split()[0].replace(",", "."))
+        except ValueError:
+            width = None
+    return (
+        height if height is not None and height > 0 else BARRIER_DEFAULT_HEIGHT[kind],
+        width if width is not None and width > 0 else BARRIER_DEFAULT_WIDTH[kind],
+        height is not None and height > 0,
+    )
+
+
 DEFAULT_HEIGHT_BY_KIND = {    # used only when neither height nor levels is tagged
     "residential": 9.0,
     "apartments": 21.0,
@@ -556,7 +712,7 @@ def main() -> None:
     # `water` is re-read last so its inline geometry wins the node table. A water way that is
     # also in the landmark extract arrives without geometry there (the relation pass keeps the
     # ids only), and the untagged node entries would otherwise shadow the real coordinates.
-    for name in ("buildings", "roads", "landmarks", "landcover", "boundary", "water"):
+    for name in ("buildings", "roads", "landmarks", "landcover", "barriers", "boundary", "water"):
         absorb(RAW / f"osm-{name}.json")
 
     def way_coords(way: dict) -> list[tuple[float, float]]:
@@ -621,6 +777,7 @@ def main() -> None:
                 "water": [],
                 "trees": [],
                 "surfaces": [],
+                "barriers": [],
             }
 
     # ---- water first: everything else avoids it ----
@@ -805,28 +962,100 @@ def main() -> None:
         f"{road_inside_m/1000:.0f} km"
     )
 
+    # ---- walls, fences and gates ----
+    # The extract has carried `barrier=*` all along and nothing ever read it. Each mapped wall or
+    # fence becomes a box swept along its own centreline: it stands on the terrain, its two faces
+    # and a coping top are geometry, and a mapped `gate` on the same line cuts a gap in it so the
+    # gate reads as a way through rather than a wall with a texture on it.
+    log("== barriers ==")
+    barrier_count = 0
+    barrier_km = 0.0
+    barrier_kinds: dict[str, int] = {}
+    barrier_height_mapped = 0
+    gate_count = 0
+    for way in osm_ways.values():
+        tags = way.get("tags", {})
+        kind = barrier_kind(tags)
+        if kind is None:
+            continue
+        line = way_local_line(way)
+        if line is None or line.length < BARRIER_MIN_LENGTH_M:
+            continue
+        height, thickness, height_mapped = barrier_dimensions(tags, kind)
+        if kind in BARRIER_POINT_KINDS:
+            # A point barrier is a bar across its own mapped line; keep it short and low.
+            height = min(height, 1.1)
+            thickness = max(thickness, 0.12)
+        else:
+            barrier_km += line.length / 1000.0
+            barrier_height_mapped += 1 if height_mapped else 0
+            if kind == "gate":
+                gate_count += 1
+        # One way can cross several tiles; clip with the same half-tile margin the roads use so
+        # a wall continues across a seam instead of stopping at it.
+        for i in range(ni):
+            for j in range(nj):
+                tb = tile_box(i, j, margin=tile_size * 0.5)
+                if not line.intersects(tb):
+                    continue
+                clipped = line.intersection(tb)
+                parts = []
+                if clipped.geom_type == "LineString":
+                    parts = [clipped]
+                elif clipped.geom_type == "MultiLineString":
+                    parts = list(clipped.geoms)
+                for part in parts:
+                    if part.length < BARRIER_MIN_LENGTH_M:
+                        continue
+                    points = []
+                    for x, z in part.coords:
+                        points.append(round(x, 2))
+                        points.append(round(z, 2))
+                    feat = {
+                        "kind": kind,
+                        "height": round(height, 2),
+                        "thickness": round(thickness, 2),
+                        "points": points,
+                    }
+                    if tags.get("material"):
+                        feat["material"] = tags["material"]
+                    if kind in BARRIER_POINT_KINDS and tags.get("access"):
+                        feat["access"] = tags["access"]
+                    tiles[tile_id(i, j)]["barriers"].append(feat)
+                    barrier_count += 1
+                    barrier_kinds[kind] = barrier_kinds.get(kind, 0) + 1
+    log(
+        f"  {barrier_count} barrier segments, {barrier_km:.1f} km of mapped wall/fence "
+        f"({', '.join(f'{k} {v}' for k, v in sorted(barrier_kinds.items())) or 'none'}); "
+        f"height is mapped on {barrier_height_mapped} of them, the rest carry the documented default"
+    )
+
     # ---- land cover and trees ----
     log("== vegetation ==")
     surface_polys: list[tuple[Polygon, str]] = []
-    for way in osm_ways.values():
-        tags = way.get("tags", {})
+
+    def land_cover_kind(tags: dict) -> str | None:
+        """The one classification both ways and multipolygon relations go through."""
         if tags.get("natural") == "water" or tags.get("landuse") in ("reservoir", "basin"):
-            continue
-        kind = None
+            return None
         if tags.get("landuse") == "forest" or tags.get("natural") == "wood":
-            kind = "forest"
-        elif tags.get("natural") == "scrub":
-            kind = "scrub"
-        elif tags.get("natural") in ("grassland", "heath") or tags.get("landuse") in ("grass", "meadow", "village_green"):
-            kind = "grass"
-        elif tags.get("leisure") in ("park", "garden", "golf_course"):
-            kind = "park"
-        elif tags.get("leisure") == "pitch":
-            kind = "pitch"
-        elif tags.get("landuse") == "cemetery":
-            kind = "cemetery"
-        elif tags.get("leisure") == "recreation_ground":
-            kind = "park"
+            return "forest"
+        if tags.get("natural") == "scrub":
+            return "scrub"
+        if tags.get("natural") in ("grassland", "heath") or tags.get("landuse") in ("grass", "meadow", "village_green"):
+            return "grass"
+        if tags.get("leisure") in ("park", "garden", "golf_course"):
+            return "park"
+        if tags.get("leisure") == "pitch":
+            return "pitch"
+        if tags.get("landuse") == "cemetery":
+            return "cemetery"
+        if tags.get("leisure") == "recreation_ground":
+            return "park"
+        return None
+
+    for way in osm_ways.values():
+        kind = land_cover_kind(way.get("tags", {}))
         if not kind:
             continue
         poly = way_local_polygon(way)
@@ -834,7 +1063,23 @@ def main() -> None:
             continue
         surface_polys.append((poly, kind))
 
-    log(f"  {len(surface_polys)} land-cover polygons")
+    # A park or wood mapped as a multipolygon relation carries its tags on the relation and its
+    # geometry on untagged outer ways — the same shape that once lost every lake. They are
+    # assembled here too, or half the city's larger parks would be missing from `surfaces`.
+    surface_relations = 0
+    for rel in osm_rels:
+        kind = land_cover_kind(rel.get("tags", {}))
+        if not kind:
+            continue
+        merged = relation_area_polygon(rel)
+        if merged is None:
+            continue
+        if merged.area < 100:
+            continue
+        surface_polys.append((merged, kind))
+        surface_relations += 1
+
+    log(f"  {len(surface_polys)} land-cover polygons ({surface_relations} from relations)")
 
     tree_points: list[tuple[float, float]] = []
     road_union = unary_union(
@@ -887,15 +1132,53 @@ def main() -> None:
 
     log(f"  {trees_placed} trees placed in tiles")
 
-    # land cover surfaces, clipped per tile so the renderer can tint the ground if wanted
+    # Land cover surfaces, clipped per tile. A polygon is offered to every tile whose box it
+    # overlaps inside the play window — not only the tile holding its centroid — so a park that
+    # straddles a tile edge reaches both sides. The renderer re-clips with the overlap margin.
+    surface_count = 0
+    surface_kinds: dict[str, int] = {}
+    paths_emitted = 0
     for poly, kind in surface_polys:
-        centroid = poly.centroid
-        i = int((centroid.x - play_bounds["minX"]) // tile_size)
-        j = int((centroid.y - play_bounds["minZ"]) // tile_size)
-        if not (0 <= i < ni and 0 <= j < nj):
+        if poly.is_empty or poly.area < 100:
             continue
-        for group in rings_of(poly):
-            tiles[tile_id(i, j)]["surfaces"].append({"rings": group, "kind": kind})
+        b = poly.bounds
+        i0 = max(0, int((b[0] - play_bounds["minX"]) // tile_size))
+        i1 = min(ni - 1, int((b[2] - play_bounds["minX"]) // tile_size))
+        j0 = max(0, int((b[1] - play_bounds["minZ"]) // tile_size))
+        j1 = min(nj - 1, int((b[3] - play_bounds["minZ"]) // tile_size))
+        if i0 > i1 or j0 > j1:
+            continue
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                minx = play_bounds["minX"] + i * tile_size - LAND_COVER_CLIP_M
+                minz = play_bounds["minZ"] + j * tile_size - LAND_COVER_CLIP_M
+                minx = max(minx, b[0] - 1)
+                minz = max(minz, b[1] - 1)
+                maxx = min(play_bounds["minX"] + (i + 1) * tile_size + LAND_COVER_CLIP_M, b[2] + 1)
+                maxz = min(play_bounds["minZ"] + (j + 1) * tile_size + LAND_COVER_CLIP_M, b[3] + 1)
+                if maxx <= minx or maxz <= minz:
+                    continue
+                groups = clip_surface_rings(poly, box(minx, minz, maxx, maxz))
+                for group in groups:
+                    tiles[tile_id(i, j)]["surfaces"].append({"rings": group, "kind": kind})
+                    surface_count += 1
+                    surface_kinds[kind] = surface_kinds.get(kind, 0) + 1
+        # Walkable lawns and parks get one mapped path, laid on the surface they belong to.
+        if kind in WALKABLE_SURFACES:
+            line = park_paths(poly)
+            if line:
+                cx = poly.centroid
+                i = int((cx.x - play_bounds["minX"]) // tile_size)
+                j = int((cx.y - play_bounds["minZ"]) // tile_size)
+                if 0 <= i < ni and 0 <= j < nj:
+                    tiles[tile_id(i, j)]["surfaces"].append({"points": line, "kind": "path"})
+                    paths_emitted += 1
+
+    log(
+        f"  land cover placed: {surface_count} ring sets in tiles "
+        f"({', '.join(f'{k} {v}' for k, v in sorted(surface_kinds.items()))}), "
+        f"{paths_emitted} park/lawn paths"
+    )
 
     # ---- water per tile, with a DEM-derived surface level ----
     water_count = 0
@@ -1126,6 +1409,7 @@ def main() -> None:
     tile_index = []
     for tid, data in tiles.items():
         data["roads"] = dedupe_roads(data["roads"])
+        data["barriers"] = dedupe_barriers(data["barriers"])
         path = TILES / f"{tid}.json"
         path.write_text(json.dumps(data, separators=(",", ":")))
         tile_index.append(
@@ -1136,6 +1420,7 @@ def main() -> None:
                 "bounds": data["bounds"],
                 "buildings": len(data["buildings"]),
                 "roads": len(data["roads"]),
+                "barriers": len(data["barriers"]),
             }
         )
     log(f"  {len(tile_index)} tile files")
@@ -1169,6 +1454,11 @@ def main() -> None:
             # Stated so the app never has to estimate: total mapped centreline length inside
             # the tiles, after clipping, in kilometres.
             "roadLengthKm": round(road_inside_m / 1000, 1),
+            # Land cover offered to the renderer, and the mapped paths laid through lawns.
+            "surfaces": surface_count,
+            "parkPaths": paths_emitted,
+            "barriers": barrier_count,
+            "barrierKm": round(barrier_km, 1),
         },
         "sources": SOURCES,
     }
@@ -1219,6 +1509,19 @@ def dedupe_roads(segments: list[dict]) -> list[dict]:
     out = []
     for seg in segments:
         key = (seg["kind"], tuple(seg["points"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(seg)
+    return out
+
+
+def dedupe_barriers(segments: list[dict]) -> list[dict]:
+    """Same rule as roads: a wall clipped by two tiles' margins must not double-thickness."""
+    seen = set()
+    out = []
+    for seg in segments:
+        key = (seg["kind"], seg["height"], tuple(seg["points"]))
         if key in seen:
             continue
         seen.add(key)

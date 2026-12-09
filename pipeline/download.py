@@ -80,6 +80,14 @@ out tags geom;
 );
 out tags geom;
 """,
+    "barriers": """
+[out:json][timeout:{timeout}][maxsize:1073741824];
+(
+  way["barrier"]({s},{w},{n},{e});
+  way["man_made"~"^(wall|dyke)$"]({s},{w},{n},{e});
+);
+out tags geom;
+""",
     "landmarks": """
 [out:json][timeout:{timeout}];
 (
@@ -98,6 +106,7 @@ GEOFABRIK_URL = "https://download.geofabrik.de/asia/pakistan-latest.osm.pbf"
 
 # Layers heavy enough to warrant splitting the bbox into sub-queries.
 SPLIT_LAYERS = {"buildings", "roads", "landcover", "water"}
+# Barriers are a small layer (tens of ways), so they are fetched in one query.
 
 
 def log(msg: str) -> None:
@@ -189,6 +198,9 @@ KEEP_KEYS = (
     "highway", "lanes", "width", "name", "natural", "water", "waterway", "landuse", "leisure",
     "amenity", "tourism", "place", "ele", "wikidata", "religion", "man_made", "bridge", "tunnel",
     "type", "area", "covered", "intermittent", "reservoir_type",
+    # walls, fences and gates: `barrier` is the class, `material` and `access` are the two
+    # attributes the renderer can honestly use.
+    "barrier", "material", "access", "wall:height",
 )
 
 
@@ -241,7 +253,9 @@ def extract_from_pbf(pbf: Path, bbox: dict) -> dict[str, list[dict]]:
         "natural": "landcover",
         "leisure": "landcover",
     }
-    layers: dict[str, list[dict]] = {"buildings": [], "roads": [], "water": [], "landcover": [], "landmarks": []}
+    layers: dict[str, list[dict]] = {
+        "buildings": [], "roads": [], "water": [], "landcover": [], "barriers": [], "landmarks": [],
+    }
 
     def in_box(lat: float, lon: float) -> bool:
         return (
@@ -314,6 +328,8 @@ def extract_from_pbf(pbf: Path, bbox: dict) -> dict[str, list[dict]]:
                 layers["buildings"].append(record)
             if "highway" in tags:
                 layers["roads"].append(record)
+            if "barrier" in tags or tags.get("man_made") in ("wall", "dyke"):
+                layers["barriers"].append(record)
             if "natural" in tags and tags.get("natural") == "water":
                 layers["water"].append(record)
             if "waterway" in tags or "landuse" in tags or ("natural" in tags and tags["natural"] != "water"):
